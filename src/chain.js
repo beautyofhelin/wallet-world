@@ -76,10 +76,11 @@ export function parseTokenCount(result) {
 
 // Optional best-effort SPL token lookup. Never throws or blocks the core snapshot.
 export async function fetchTokenCount(address, options = {}) {
+  // The public token-account lookup is refused for browser requests, so only try it
+  // when the visitor set their own RPC. Otherwise the token count stays unknown.
+  if (!options.rpc) return null;
   const fetchFn = options.fetchFn || fetch;
-  const urls = options.rpc
-    ? [options.rpc]
-    : ["https://api.mainnet-beta.solana.com"];
+  const urls = [options.rpc];
   for (const url of urls) {
     try {
       const res = await call(
