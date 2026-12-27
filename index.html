@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wallet World — Solana Island City Game</title>
-  <meta name="description" content="Paste any public Solana address and watch it turn into a living isometric island city built from real mainnet data. Visit famous cities and battle them.">
+  <meta name="description" content="Paste any public Solana address and watch it turn into a handcrafted living island city built from real mainnet data. Scout famous cities and clash in the tactical Battle Arena.">
   <meta property="og:title" content="Wallet World — Solana Island City Game">
-  <meta property="og:description" content="Any public Solana address becomes a living island city. Explore famous cities and start a City vs City battle.">
+  <meta property="og:description" content="Any public Solana address becomes a living island city with unique architecture, themes, and active tactical battles.">
   <meta property="og:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
@@ -31,38 +31,54 @@
     </div>
   </header>
 
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
   <main class="layout">
     <section class="stage-wrap" aria-label="Island view">
       <div class="stage" id="stage">
-        <canvas id="world" aria-label="Isometric island"></canvas>
-        <div class="banner" id="banner" hidden></div>
+        <canvas id="world" aria-label="Isometric Solana island"></canvas>
+
+        <div class="banner" id="banner" hidden>
+          <span id="banner-text"></span>
+          <button class="btn small" id="banner-recover" hidden>Load Helin's Harbor</button>
+        </div>
+
         <div class="stage-title" id="stage-title">
           <span class="tier-chip" id="stage-tier">—</span>
+          <span class="kind-chip" id="stage-kind">Wallet</span>
           <strong id="stage-name">Loading…</strong>
           <span class="mono" id="stage-addr"></span>
         </div>
-        <div class="inspector" id="inspector" hidden>
-          <button class="close" id="inspector-close" aria-label="Close">×</button>
-          <span class="stat-tag" id="inspector-stat"></span>
-          <strong id="inspector-name"></strong>
-          <p id="inspector-text"></p>
-        </div>
+
         <div class="battle-hud" id="battle-hud" hidden>
-          <div class="fighter left">
-            <div class="fname" id="bh-name-a"></div>
+          <div class="fighter left" id="bh-side-a">
+            <div class="fname-row">
+              <span class="fname" id="bh-name-a"></span>
+              <span class="you-tag" id="bh-you-a" hidden>YOU</span>
+            </div>
             <div class="hpbar"><div class="hpfill" id="bh-hp-a"></div></div>
-            <div class="hptext" id="bh-hptext-a"></div>
+            <div class="hud-sub">
+              <span class="hptext" id="bh-hptext-a"></span>
+              <span class="energy-pill" id="bh-en-a">⚡ 25</span>
+            </div>
           </div>
           <div class="vs">VS</div>
-          <div class="fighter right">
-            <div class="fname" id="bh-name-b"></div>
+          <div class="fighter right" id="bh-side-b">
+            <div class="fname-row">
+              <span class="you-tag" id="bh-you-b" hidden>YOU</span>
+              <span class="fname" id="bh-name-b"></span>
+            </div>
             <div class="hpbar"><div class="hpfill" id="bh-hp-b"></div></div>
-            <div class="hptext" id="bh-hptext-b"></div>
+            <div class="hud-sub">
+              <span class="energy-pill" id="bh-en-b">⚡ 25</span>
+              <span class="hptext" id="bh-hptext-b"></span>
+            </div>
           </div>
         </div>
+
         <div class="victory" id="victory" hidden>
           <div class="victory-card">
-            <span class="victory-kicker">Battle over</span>
+            <span class="victory-kicker">Battle Complete</span>
             <strong id="victory-title"></strong>
             <p id="victory-sub"></p>
             <div class="row">
@@ -72,120 +88,198 @@
             </div>
           </div>
         </div>
-        <div class="loading" id="loading" hidden><span class="spinner"></span><span id="loading-text">Reading Solana mainnet…</span></div>
+
+        <div class="loading" id="loading" hidden>
+          <span class="spinner"></span>
+          <span id="loading-text">Reading Solana mainnet…</span>
+        </div>
       </div>
 
+      <!-- Docked Building Inspector (floats neatly on desktop, docks below canvas on mobile so it never covers supply boats) -->
+      <div class="inspector" id="inspector" hidden>
+        <button class="close" id="inspector-close" aria-label="Close">×</button>
+        <span class="stat-tag" id="inspector-stat"></span>
+        <strong id="inspector-name"></strong>
+        <p id="inspector-text"></p>
+      </div>
+
+      <!-- Island Mode Controls -->
       <div class="controls" id="island-controls">
         <div class="ctl-group">
-          <button class="btn" id="rot-left" title="Rotate left (Q)">⟲ Rotate</button>
-          <button class="btn" id="rot-right" title="Rotate right (E)">Rotate ⟳</button>
-          <button class="btn" id="zoom-out" title="Zoom out (-)" aria-label="Zoom out">−</button>
-          <button class="btn" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button class="btn small" id="rot-l" title="Rotate left">↶ Rotate</button>
+          <button class="btn small" id="rot-r" title="Rotate right">Rotate ↷</button>
+          <button class="btn small" id="zoom-out" title="Zoom out">−</button>
+          <button class="btn small" id="zoom-in" title="Zoom in">+</button>
+          <button class="btn small" id="reset-view" title="Reset camera view (R)">Reset</button>
         </div>
-        <div class="ctl-group themes" id="themes" aria-label="Themes"></div>
+        <div class="ctl-group themes" id="theme-bar" role="group" aria-label="Island theme"></div>
         <div class="ctl-group">
-          <button class="btn" id="postcard-btn">Download Island Postcard</button>
-          <button class="btn" id="share-btn">Copy Share Link</button>
+          <button class="btn small primary" id="postcard-btn">Download Postcard</button>
+          <button class="btn small" id="share-btn">Copy Share Link</button>
         </div>
       </div>
-      <p class="hint" id="hint">Tip: click any building to see which on-chain stat built it. Catch glowing supply boats and golden buoys for +15 XP.</p>
+
+      <!-- Active Battle Tactical Ability Bar -->
+      <div class="controls battle-controls" id="battle-controls" hidden>
+        <div class="ability-bar" id="ability-bar">
+          <button class="btn ability-btn" id="ab-salvo" data-ability="salvo" disabled>
+            <span class="ab-key">1</span>
+            <span class="ab-name">Salvo Cannon</span>
+            <span class="ab-cost">35 ⚡</span>
+          </button>
+          <button class="btn ability-btn" id="ab-aegis" data-ability="aegis" disabled>
+            <span class="ab-key">2</span>
+            <span class="ab-name">Aegis Shield</span>
+            <span class="ab-cost">30 ⚡</span>
+          </button>
+          <button class="btn ability-btn" id="ab-storm" data-ability="storm" disabled>
+            <span class="ab-key">3</span>
+            <span class="ab-name">Solana Storm</span>
+            <span class="ab-cost">50 ⚡</span>
+          </button>
+        </div>
+        <div class="ctl-group">
+          <button class="btn small" id="auto-battle-btn" aria-pressed="false">Auto-Battle: Off</button>
+        </div>
+      </div>
+
+      <p class="stage-tip" id="stage-tip">
+        Tip: click any building, pier or bridge to inspect its on-chain stat. Catch golden glowing cargo ships for +15 XP. Press <strong>R</strong> to reset view.
+      </p>
     </section>
 
     <aside class="panel" id="panel">
-      <section class="card" id="search-card">
-        <h2 id="search-title">Find an island</h2>
-        <form id="search-form" autocomplete="off">
-          <label class="sr" for="addr-input">Public Solana address</label>
+      <!-- ISLAND PANEL -->
+      <div class="pane" id="pane-island">
+        <form class="lookup" id="lookup-form">
+          <label for="addr-input">Paste any public Solana address</label>
           <div class="input-row">
-            <input id="addr-input" type="text" spellcheck="false" placeholder="Paste a public Solana address">
-            <button class="btn primary" type="submit">Build</button>
+            <input id="addr-input" type="text" spellcheck="false" autocomplete="off" placeholder="Solana public address (Base58)">
+            <button class="btn primary" type="submit" id="build-btn">Build</button>
           </div>
-          <p class="fine" id="search-msg">Read-only. Only public addresses — never a seed phrase or private key.</p>
+          <div class="lookup-meta">
+            <span class="source-pill" id="source-pill">Read-only · No wallet connect</span>
+            <button type="button" class="link-btn" id="rpc-toggle">Custom RPC</button>
+          </div>
+          <div class="rpc-box" id="rpc-box" hidden>
+            <input id="rpc-input" type="url" placeholder="https://your-solana-rpc.example">
+            <small>Optional. Only used in your browser to read public chain state.</small>
+          </div>
         </form>
-        <div class="famous" id="famous" aria-label="Famous cities"></div>
-      </section>
 
-      <section class="card" id="stats-card">
-        <div class="card-head">
-          <h2>City stats</h2>
-          <span class="source" id="source-pill">—</span>
-        </div>
-        <div class="tier-box">
-          <div class="tier-line"><span id="tier-name">—</span><span class="muted" id="tier-level"></span></div>
-          <div class="bar"><div class="bar-fill tier" id="tier-fill"></div></div>
-          <p class="fine" id="tier-next"></p>
-        </div>
-        <dl class="stats" id="stats-list"></dl>
-        <div class="bars" id="profile-bars"></div>
-        <p class="fine" id="identity-note"></p>
-      </section>
+        <section class="card">
+          <div class="card-head">
+            <h2 id="city-heading">City Overview</h2>
+            <span class="arch-badge" id="arch-badge">—</span>
+          </div>
+          <div class="tier-progress">
+            <div class="tp-row"><span id="tp-cur"></span><span id="tp-next"></span></div>
+            <div class="bar"><div class="bar-fill" id="tp-fill"></div></div>
+          </div>
+          <div class="metrics-grid" id="metrics-grid"></div>
+          <div class="combat-bars" id="combat-bars"></div>
+          <p class="city-note" id="city-note"></p>
+        </section>
 
-      <section class="card" id="goals-card">
-        <div class="card-head">
-          <h2>Goals &amp; badges</h2>
-          <span class="muted" id="badge-count">0 / 8</span>
-        </div>
-        <div class="xp-box">
-          <div class="tier-line"><span id="xp-text">0 XP</span><span class="muted" id="xp-next"></span></div>
-          <div class="bar"><div class="bar-fill xp" id="xp-fill"></div></div>
-        </div>
-        <ul class="badges" id="badge-list"></ul>
-      </section>
+        <section class="card">
+          <div class="card-head">
+            <h2>Goals &amp; Badges</h2>
+            <span class="muted" id="badge-count">0 / 10</span>
+          </div>
+          <div class="xp-bar-wrap">
+            <div class="tp-row"><span id="xp-detail">0 XP</span><span id="xp-next"></span></div>
+            <div class="bar"><div class="bar-fill xp" id="xp-fill"></div></div>
+          </div>
+          <div class="badges-grid" id="badges-grid"></div>
+        </section>
 
-      <section class="card battle-setup" id="battle-card" hidden>
-        <h2>City vs City</h2>
-        <p class="fine">Pick two public addresses. Combat stats come straight from real mainnet data.</p>
-        <label for="battle-a">City A</label>
-        <input id="battle-a" type="text" spellcheck="false" placeholder="Public address">
-        <div class="famous small" id="famous-a"></div>
-        <label for="battle-b">City B</label>
-        <input id="battle-b" type="text" spellcheck="false" placeholder="Public address">
-        <div class="famous small" id="famous-b"></div>
-        <div class="row">
-          <button class="btn primary" id="battle-start">Start Battle</button>
-          <button class="btn" id="battle-speed">Speed: 1x</button>
-          <button class="btn" id="battle-rematch">Rematch</button>
-        </div>
-        <p class="fine" id="battle-msg"></p>
-        <div class="combat" id="combat-stats" hidden></div>
-        <details class="explain">
-          <summary>How combat stats are calculated</summary>
-          <ul id="combat-explain"></ul>
-        </details>
-        <h3>Battle log</h3>
-        <ol class="log" id="battle-log"></ol>
-        <button class="btn" id="battle-card-btn" hidden>Download Battle Card</button>
-        <button class="btn" id="battle-share-btn">Copy Battle Link</button>
-      </section>
+        <section class="card">
+          <div class="card-head">
+            <h2>City Passport</h2>
+            <span class="muted" id="passport-count">0 scouted</span>
+          </div>
+          <div class="passport-list" id="passport-list"></div>
+        </section>
+      </div>
 
-      <section class="card" id="legend-card">
-        <h2>What builds the island</h2>
-        <ul class="legend">
-          <li><b>SOL balance</b> → citadel height, treasury glow, harbor piers</li>
-          <li><b>Recent transactions</b> (up to 100) → towers, houses, markets, bridges</li>
-          <li><b>Success rate</b> → shield pylons, or repair workshops when many fail</li>
-          <li><b>Activity tempo</b> → speed spires, boats, lighthouse beam speed</li>
-          <li><b>The address itself</b> → coastline, trees, rocks, accent color</li>
-        </ul>
-        <details class="explain">
-          <summary>Custom RPC endpoint</summary>
-          <form id="rpc-form" autocomplete="off">
-            <input id="rpc-input" type="url" placeholder="https://…" spellcheck="false">
-            <div class="row">
-              <button class="btn" type="submit">Use this RPC</button>
-              <button class="btn ghost" type="button" id="rpc-clear">Use public RPC</button>
+      <!-- EXPLORE PANEL -->
+      <div class="pane" id="pane-explore" hidden>
+        <section class="card">
+          <div class="card-head">
+            <h2>Famous Solana Cities</h2>
+            <span class="muted">Real mainnet addresses</span>
+          </div>
+          <p class="muted small-copy">Visit legendary wallets, mints, and live executable programs — each builds its own distinct architecture.</p>
+          <div class="city-list" id="explore-list"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Power Leaderboard</h2>
+            <span class="muted">Ranked by live stats</span>
+          </div>
+          <div class="leaderboard" id="leaderboard"></div>
+        </section>
+      </div>
+
+      <!-- BATTLE PANEL -->
+      <div class="pane" id="pane-battle" hidden>
+        <section class="card">
+          <div class="card-head">
+            <h2>Active Battle Arena</h2>
+            <span class="muted">Pick your side &amp; abilities</span>
+          </div>
+
+          <div class="fighter-pickers">
+            <div class="picker-card">
+              <div class="picker-head">
+                <strong>City A (Left)</strong>
+                <button type="button" class="side-btn active" id="pick-side-a">Fight as A</button>
+              </div>
+              <select id="select-a" aria-label="Choose City A"></select>
+              <div class="mini-input">
+                <input id="custom-a" type="text" spellcheck="false" placeholder="Or paste address for A">
+                <button type="button" class="btn small" id="load-custom-a">Set A</button>
+              </div>
             </div>
-          </form>
-        </details>
-        <p class="fine">Data comes from public Solana mainnet RPC. If it is busy, famous cities fall back to a saved snapshot that is labeled with its slot.</p>
-      </section>
+
+            <div class="picker-card">
+              <div class="picker-head">
+                <strong>City B (Right)</strong>
+                <button type="button" class="side-btn" id="pick-side-b">Fight as B</button>
+              </div>
+              <select id="select-b" aria-label="Choose City B"></select>
+              <div class="mini-input">
+                <input id="custom-b" type="text" spellcheck="false" placeholder="Or paste address for B">
+                <button type="button" class="btn small" id="load-custom-b">Set B</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row battle-launch-row">
+            <button class="btn primary wide" id="start-battle-btn">Start Battle</button>
+            <button class="btn" id="battle-card-btn" disabled>Battle Card</button>
+          </div>
+        </section>
+
+        <section class="card battle-log-card">
+          <div class="card-head">
+            <h2>Combat Log</h2>
+            <span class="muted" id="battle-round-lbl">Ready</span>
+          </div>
+          <div class="battle-log" id="battle-log">
+            <p class="muted small-copy">Choose City A, City B, and your side, then press <strong>Start Battle</strong>. Trigger abilities with buttons or keys 1 / 2 / 3!</p>
+          </div>
+        </section>
+      </div>
     </aside>
   </main>
 
-  <footer class="foot">
-    <span>Wallet World · read-only Solana mainnet island game · <a href="https://github.com/beautyofhelin/wallet-world" rel="noopener">GitHub</a></span>
+  <footer class="footer">
+    <span>Wallet World · 100% read-only Solana mainnet explorer game · Never connects a wallet or asks for keys.</span>
+    <a href="https://github.com/beautyofhelin/wallet-world" target="_blank" rel="noopener">GitHub</a>
   </footer>
-  <div class="toast" id="toast" hidden></div>
+
   <script type="module" src="src/app.js"></script>
 </body>
 </html>

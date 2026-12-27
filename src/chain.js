@@ -1,7 +1,13 @@
 // Read-only Solana mainnet lookups. Only public addresses are ever sent.
 import { normalizeSignatures } from "./core.js";
 
-export const PUBLIC_RPCS = ["https://solana-rpc.publicnode.com", "https://solana.publicnode.com"];
+export const PUBLIC_RPCS = [
+  "https://solana-rpc.publicnode.com",
+  "https://solana.publicnode.com",
+];
+
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 
 export class RpcError extends Error {
   constructor(message, kind) {
@@ -21,7 +27,7 @@ async function call(url, method, params, fetchFn, timeoutMs = 12000) {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       signal: ctrl ? ctrl.signal : undefined,
     });
-  } catch (e) {
+  } catch {
     throw new RpcError("Network error while reaching the RPC", "network");
   } finally {
     if (timer) clearTimeout(timer);
@@ -58,6 +64,40 @@ export function parseSignatures(result) {
   return normalizeSignatures(result);
 }
 
+export function parseTokenCount(result) {
+  if (!result || !Array.isArray(result.value)) return null;
+  let nonZero = 0;
+  for (const item of result.value) {
+    const amt = item?.account?.data?.parsed?.info?.tokenAmount?.uiAmount;
+    if (typeof amt === "number" && amt > 0) nonZero++;
+  }
+  return { total: result.value.length, nonZero };
+}
+
+// Optional best-effort SPL token lookup. Never throws or blocks the core snapshot.
+export async function fetchTokenCount(address, options = {}) {
+  const fetchFn = options.fetchFn || fetch;
+  const urls = options.rpc
+    ? [options.rpc]
+    : ["https://api.mainnet-beta.solana.com"];
+  for (const url of urls) {
+    try {
+      const res = await call(
+        url,
+        "getTokenAccountsByOwner",
+        [address, { programId: TOKEN_PROGRAM_ID }, { encoding: "jsonParsed", commitment: "confirmed" }],
+        fetchFn,
+        4500,
+      );
+      const parsed = parseTokenCount(res);
+      if (parsed) return parsed;
+    } catch {
+      // Degrade gracefully on rate limits or blocked methods
+    }
+  }
+  return null;
+}
+
 export async function fetchSnapshot(address, options = {}) {
   const fetchFn = options.fetchFn || fetch;
   const urls = options.rpc ? [options.rpc] : PUBLIC_RPCS;
@@ -67,6 +107,10 @@ export async function fetchSnapshot(address, options = {}) {
       const bal = parseBalance(await call(url, "getBalance", [address, { commitment: "confirmed" }], fetchFn));
       const acct = parseAccount(await call(url, "getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }], fetchFn));
       const sigs = parseSignatures(await call(url, "getSignaturesForAddress", [address, { limit: 100, commitment: "confirmed" }], fetchFn));
+      let tokenInfo = null;
+      if (options.includeTokens && !acct.executable && (!acct.owner || acct.owner === SYSTEM_PROGRAM_ID)) {
+        tokenInfo = await fetchTokenCount(address, options);
+      }
       return {
         address,
         lamports: bal.lamports,
@@ -74,6 +118,8 @@ export async function fetchSnapshot(address, options = {}) {
         fetchedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
         account: acct,
         signatures: sigs,
+        tokenCount: tokenInfo ? tokenInfo.nonZero : null,
+        tokenAccountsTotal: tokenInfo ? tokenInfo.total : null,
         source: "live",
         rpc: options.rpc ? "custom" : "public",
       };
