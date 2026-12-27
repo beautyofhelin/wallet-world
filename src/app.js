@@ -8,7 +8,8 @@ import {
   SHIP_ORDER, SHIP_DEFS, shipCost, totalFleetLevels,
   SKILL_BRANCHES, SKILL_DEFS, SKILL_ORDER, emptySkills,
   earnedSkillPoints, availableSkillPoints,
-  CAMPAIGN_STAGES, getCampaignChartData, raidDifficultyFor,
+  CAMPAIGN_SECTORS, CAMPAIGN_STAGES, getCampaignChartData, createEndlessWaveStage, raidDifficultyFor,
+  COMBO_TIERS, comboMultiplierFor, ensureActiveMissions, recordMissionProgress, claimMissionReward,
   ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility,
   triggerPrecisionStrike, interceptBattleDrone, applyDroneImpact, battleStarsFor,
 } from "./core.js";
@@ -122,7 +123,18 @@ class Soundscape {
     setTimeout(() => this._tone(784, 0.18, "sine", 0.11), 150);
   }
   levelUp() {
-    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this._tone(f, 0.2, "triangle", 0.13), i * 85));
+    [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this._tone(f, 0.24, "triangle", 0.14), i * 78));
+  }
+  chest(jackpot = false) {
+    const notes = jackpot ? [587, 740, 880, 1175, 1480] : [587, 784, 1046];
+    notes.forEach((f, i) => setTimeout(() => this._tone(f, 0.15, "triangle", 0.12), i * 65));
+  }
+  leviathanRoar() {
+    this._tone(96, 0.45, "sawtooth", 0.16, 44);
+    setTimeout(() => this._tone(160, 0.32, "triangle", 0.12, 68), 110);
+  }
+  missionClaim() {
+    [659, 880, 1175].forEach((f, i) => setTimeout(() => this._tone(f, 0.14, "sine", 0.12), i * 60));
   }
   cannon() {
     this._tone(135, 0.22, "sawtooth", 0.16, 38);
@@ -254,6 +266,145 @@ function currentWalletState() {
   return ws;
 }
 
+// ---------- Wallet World v6: Live Combo, Level-Up Celebration, Missions & Sea Events ----------
+const COMBO_DURATION = 7.0;
+let comboStreak = 0;
+let comboTimer = 0;
+let activeSector = 1;
+let leviathanSummonCd = 0;
+let levelUpHideTimer = null;
+
+function updateComboUI() {
+  const info = comboMultiplierFor(comboStreak);
+  const hud = $("combo-hud");
+  const mini = $("missions-combo-pill");
+  if (mini) mini.textContent = info.streak >= 2 ? info.label : "Combo x1";
+  if (!hud) return;
+  if (info.streak >= 2 && comboTimer > 0) {
+    hud.hidden = false;
+    hud.classList.toggle("tier-3", info.tier >= 3);
+    $("combo-label").textContent = info.label;
+    $("combo-streak").textContent = info.streak + " hits";
+    const pct = Math.max(0, Math.min(100, (comboTimer / COMBO_DURATION) * 100));
+    $("combo-decay-fill").style.width = pct.toFixed(1) + "%";
+  } else {
+    hud.hidden = true;
+  }
+}
+
+function bumpCombo(amount = 1) {
+  comboStreak += Math.max(1, amount);
+  comboTimer = COMBO_DURATION;
+  const ws = currentWalletState();
+  if (comboStreak > (ws.maxCombo || 0)) ws.maxCombo = comboStreak;
+  updateComboUI();
+  return comboMultiplierFor(comboStreak);
+}
+
+function stepComboAndEvents(dt) {
+  const safeDt = Math.min(0.05, Math.max(0.001, dt));
+  if (comboTimer > 0) {
+    comboTimer = Math.max(0, comboTimer - safeDt);
+    if (comboTimer === 0) comboStreak = 0;
+    updateComboUI();
+  }
+  if (leviathanSummonCd > 0) {
+    const prevSec = Math.ceil(leviathanSummonCd);
+    leviathanSummonCd = Math.max(0, leviathanSummonCd - safeDt);
+    if (Math.ceil(leviathanSummonCd) !== prevSec) updateLeviathanBarUI();
+  }
+  const levAlert = $("leviathan-alert");
+  if (levAlert) {
+    if (renderer.leviathan && renderer.leviathan.hp > 0 && currentMode !== "battle") {
+      levAlert.hidden = false;
+      const pct = Math.round((renderer.leviathan.hp / renderer.leviathan.maxHp) * 100);
+      $("leviathan-alert-text").textContent =
+        "🐉 ABYSSAL LEVIATHAN (" + pct + "% HP) — Click to strike! · " + Math.ceil(renderer.leviathan.timeLeft) + "s";
+    } else {
+      levAlert.hidden = true;
+    }
+  }
+}
+
+function showLevelUpBanner(rank) {
+  const banner = $("levelup-banner");
+  if (!banner) return;
+  $("levelup-title").textContent = "Lv " + rank.level + " · " + rank.name;
+  $("levelup-perk").textContent = "+1 Skill Point · " + rank.perk;
+  banner.hidden = false;
+  if (levelUpHideTimer) clearTimeout(levelUpHideTimer);
+  levelUpHideTimer = setTimeout(() => { banner.hidden = true; }, 3400);
+}
+
+function pushMission(eventType, amount = 1) {
+  const ws = currentWalletState();
+  const done = recordMissionProgress(ws, eventType, amount);
+  for (const m of done) {
+    toast("✨ Mission Complete: " + m.title + " — Claim +" + m.rewardGold + "g +" + m.rewardXp + " XP in Island!", 3800);
+  }
+  saveProgress();
+  renderMissionsUI(ws);
+}
+
+function updateLeviathanBarUI() {
+  const btn = $("summon-leviathan-btn");
+  const lbl = $("leviathan-cd-lbl");
+  if (!btn || !lbl) return;
+  if (renderer.leviathan && renderer.leviathan.hp > 0) {
+    btn.disabled = true;
+    btn.textContent = "Active!";
+    lbl.textContent = "Click the Leviathan in the ocean before time runs out!";
+  } else if (leviathanSummonCd > 0) {
+    btn.disabled = true;
+    btn.textContent = Math.ceil(leviathanSummonCd) + "s";
+    lbl.textContent = "Abyssal waters calming — ready in " + Math.ceil(leviathanSummonCd) + "s";
+  } else {
+    btn.disabled = false;
+    btn.textContent = "Summon";
+    lbl.textContent = "Summon a timed Sea Boss for huge Gold, XP & Combo!";
+  }
+}
+
+function renderMissionsUI(ws) {
+  const listEl = $("missions-list");
+  if (!listEl) return;
+  const missions = ensureActiveMissions(ws);
+  let readyCount = 0;
+  listEl.innerHTML = "";
+  for (const m of missions) {
+    const done = m.progress >= m.target;
+    if (done) readyCount++;
+    const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+    const row = document.createElement("div");
+    row.className = "mission-row" + (done ? " ready" : "");
+    row.innerHTML =
+      '<div class="mission-main">' +
+        '<div class="mission-title"><span>' + m.icon + " " + m.title + '</span><span class="mission-prog-lbl">' + m.progress + "/" + m.target + '</span></div>' +
+        '<div class="mission-bar"><div class="mission-bar-fill" style="width:' + pct + '%"></div></div>' +
+      '</div>' +
+      (done
+        ? '<button type="button" class="btn small gold" data-claim-mission="' + m.id + '">Claim +' + m.rewardGold + 'g</button>'
+        : '<span class="mission-reward-tag">+' + m.rewardGold + 'g · +' + m.rewardXp + ' XP</span>');
+    const claimBtn = row.querySelector("button[data-claim-mission]");
+    if (claimBtn) {
+      claimBtn.addEventListener("click", () => {
+        const res = claimMissionReward(ws, m.id);
+        if (!res) return;
+        sound.missionClaim();
+        const r = grantRewards(res.gold, res.xp, "mission");
+        toast("🏆 Mission Claimed: +" + r.gold + "g +" + r.xp + " XP! New mission active.");
+      });
+    }
+    listEl.appendChild(row);
+  }
+  const badge = $("island-badge");
+  if (badge) {
+    badge.hidden = readyCount === 0;
+    badge.textContent = String(readyCount);
+  }
+  updateLeviathanBarUI();
+}
+
 function grantRewards(goldDelta, xpDelta, reason = "") {
   const ws = currentWalletState();
   const prevRank = commanderRankFor(ws.xp);
@@ -262,15 +413,21 @@ function grantRewards(goldDelta, xpDelta, reason = "") {
     ? bountyMultiplier(ws.buildings, ws.xp, ws.skills)
     : lootMultiplier(ws.buildings, ws.xp, ws.skills);
   const skyBounty = reason === "raider" ? skyEffectsNow.bounty : 1;
-  const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult * skyBounty) : 0;
+  const comboEligible = reason === "raider" || reason === "chest" || reason === "leviathan";
+  const cInfo = comboMultiplierFor(comboStreak);
+  const comboGoldMult = comboEligible && cInfo.mult > 1 ? 1 + (cInfo.mult - 1) * 0.25 : 1;
+  const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult * skyBounty * comboGoldMult) : 0;
   const finalXp = Math.max(0, Math.round(xpDelta * xpMultiplier(ws.skills)));
   ws.gold += finalGold;
   ws.xp += finalXp;
   progress.xp = Math.max(progress.xp || 0, ws.xp);
 
   const nextRank = commanderRankFor(ws.xp);
+  renderer.setCommanderLevel(nextRank.level);
   if (nextRank.level > prevRank.level) {
     sound.levelUp();
+    renderer.triggerLevelUpBurst(nextRank.level, nextRank.name);
+    showLevelUpBanner(nextRank);
     toast("🎉 LEVEL UP! Lv " + nextRank.level + " " + nextRank.name + " (+1 Skill Point) — " + nextRank.perk, 4800);
   }
   const ev = evaluateBadges(progress, currentCity?.metrics, ws);
@@ -315,7 +472,35 @@ renderer.onRaiderSunk = (raider) => {
   sound.coin();
   const stormBonus = skyEffectsNow.bounty > 1.05;
   const r = grantRewards(raider.bountyGold, raider.bountyXp, "raider");
+  pushMission("raider_sunk", 1);
   toast("☠ Raider sunk! Wave " + (ws.raidWave - 1) + " cleared: +" + r.gold + "g +" + r.xp + " XP" + (stormBonus ? " (weather bounty ×" + skyEffectsNow.bounty.toFixed(2) + ")" : ""));
+};
+
+renderer.onLeviathanStart = () => {
+  sound.leviathanRoar();
+  toast("🐉 ABYSSAL SEA LEVIATHAN surfaced! Click it rapidly before the 20s timer runs out!", 4200);
+  updateLeviathanBarUI();
+};
+
+renderer.onLeviathanSlain = () => {
+  const ws = currentWalletState();
+  const rank = commanderRankFor(ws.xp);
+  ws.leviathansSlain = (ws.leviathansSlain || 0) + 1;
+  leviathanSummonCd = 35;
+  sound.win();
+  const cInfo = bumpCombo(2);
+  const baseGold = 240 + rank.level * 55;
+  const baseXp = 125 + rank.level * 30;
+  const r = grantRewards(baseGold, baseXp, "leviathan");
+  pushMission("leviathan_slain", 1);
+  toast("🐉 LEVIATHAN SLAIN! +" + r.gold + "g +" + r.xp + " XP (" + cInfo.label + ")!", 4800);
+  updateLeviathanBarUI();
+};
+
+renderer.onLeviathanEscape = () => {
+  leviathanSummonCd = 20;
+  toast("🌊 The Abyssal Leviathan slipped back into the deep! Upgrade Cannons & Fleet to sink it faster.");
+  updateLeviathanBarUI();
 };
 
 renderer.onWeakPointSpawn = () => {
@@ -793,20 +978,29 @@ function updateAllUI() {
     buildList.appendChild(card);
   }
 
-  // Campaign Pane + Interactive Nautical Sea Chart
-  const chartData = getCampaignChartData(ws, stats.power);
-  const clearedCount = chartData.clearedCount;
-  $("campaign-summary").textContent = clearedCount + " / " + CAMPAIGN_STAGES.length + " · " + totalStars + " / 18 ★";
-  $("campaign-fill").style.width = Math.round((totalStars / 18) * 100) + "%";
+  // Sync Commander level visual trim & Live Missions
+  renderer.setCommanderLevel(rank.level);
+  renderMissionsUI(ws);
 
-  if (!window.__selectedStageId || !CAMPAIGN_STAGES.some((s) => s.id === window.__selectedStageId)) {
+  // Campaign Pane + 2-Sector Interactive Nautical Sea Chart + Endless Survival
+  const chartData = getCampaignChartData(ws, stats.power, activeSector);
+  const maxStars = chartData.maxStars || CAMPAIGN_STAGES.length * 3;
+  $("campaign-summary").textContent = chartData.allClearedCount + " / " + CAMPAIGN_STAGES.length + " · " + chartData.allTotalStars + " / " + maxStars + " ★";
+  $("campaign-fill").style.width = Math.round((chartData.allTotalStars / maxStars) * 100) + "%";
+
+  document.querySelectorAll(".sector-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.sector) === activeSector);
+  });
+
+  if (!window.__selectedStageId || !chartData.nodes.some((s) => s.id === window.__selectedStageId)) {
     window.__selectedStageId = chartData.nextStageId;
   }
   renderSeaChart(chartData, stats.power, ws);
 
   const campList = $("campaign-list");
   campList.innerHTML = "";
-  for (const st of CAMPAIGN_STAGES) {
+  const sectorStages = CAMPAIGN_STAGES.filter((s) => (s.sector || 1) === activeSector);
+  for (const st of sectorStages) {
     const earned = ws.campaignStars[st.id] || 0;
     const ratio = stats.power / st.recommendedPower;
     const pwrClass = ratio >= 0.92 ? "ready" : ratio >= 0.65 ? "tough" : "danger";
@@ -832,6 +1026,14 @@ function updateAllUI() {
     card.querySelector("button").addEventListener("click", () => startCampaignStage(st));
     campList.appendChild(card);
   }
+
+  // Endless Survival Mode Card
+  const bestW = ws.bestEndlessWave || 0;
+  const nextW = 1;
+  const preview = createEndlessWaveStage(nextW);
+  if ($("endless-best-lbl")) $("endless-best-lbl").textContent = "Best Wave: " + bestW;
+  if ($("endless-next-reward")) $("endless-next-reward").textContent = "Wave 1 · +" + preview.rewardGold + "g · +" + preview.rewardXp + " XP";
+  if ($("endless-start-btn")) $("endless-start-btn").textContent = bestW > 0 ? "⚔ Endless Run (Best W" + bestW + ")" : "⚔ Launch Wave 1";
 
   // Explore & Leaderboard Pane
   renderExploreAndLeaderboard();
@@ -869,7 +1071,8 @@ function renderSeaChart(chartData, playerPower, ws) {
   out += "</g>";
 
   // Chart title banner
-  out += '<text x="68" y="24" fill="rgba(210,236,255,0.78)" font-size="10" font-weight="800" letter-spacing="1.2">SOLANA ARCHIPELAGO SEA CHART</text>';
+  const secTitle = chartData.sector === 2 ? "SECTOR II · ABYSSAL WHALE FRONTIER" : "SECTOR I · INNER ARCHIPELAGO";
+  out += '<text x="68" y="24" fill="rgba(210,236,255,0.82)" font-size="9.5" font-weight="800" letter-spacing="1.1">' + secTitle + "</text>";
 
   // Golden dashed sea-trade routes between stages
   for (const rt of chartData.routes) {
@@ -1030,6 +1233,11 @@ async function startCampaignStage(stage) {
   } finally {
     $("loading").hidden = true;
   }
+}
+
+async function startEndlessWave(wave = 1) {
+  const stage = createEndlessWaveStage(wave);
+  await startCampaignStage(stage);
 }
 
 async function startCustomRaid(targetAddress) {
@@ -1241,10 +1449,22 @@ function finishBattle() {
     $("victory-sub").textContent = "Defeated " + battleState.b.name + " in " + battleState.round + " rounds with " + battleState.a.hp + " HP left.";
     $("victory-advice").hidden = true;
 
-    const nextStage = st ? CAMPAIGN_STAGES.find((x) => x.stage === st.stage + 1) : null;
+    pushMission("raid_win", 1);
     const nextBtn = $("victory-next-btn");
-    nextBtn.hidden = !nextStage;
-    nextBtn.onclick = nextStage ? () => startCampaignStage(nextStage) : null;
+    if (st && st.isEndless) {
+      ws.bestEndlessWave = Math.max(ws.bestEndlessWave || 0, st.wave);
+      nextBtn.hidden = false;
+      nextBtn.textContent = "Next Wave (Wave " + (st.wave + 1) + ")";
+      nextBtn.onclick = () => startEndlessWave(st.wave + 1);
+    } else {
+      const nextStage = st ? CAMPAIGN_STAGES.find((x) => x.stage === st.stage + 1) : null;
+      nextBtn.hidden = !nextStage;
+      nextBtn.textContent = "Next Stage";
+      nextBtn.onclick = nextStage ? () => {
+        if (nextStage.sector && nextStage.sector !== activeSector) activeSector = nextStage.sector;
+        startCampaignStage(nextStage);
+      } : null;
+    }
     $("victory-build-btn").hidden = false;
   } else {
     sound.lose();
@@ -1309,17 +1529,20 @@ canvas.addEventListener("pointerup", (e) => {
     const hit = renderer.hitTest(e.clientX, e.clientY);
     if (!hit) return;
     if (hit.kind === "weak_point") {
-      const ev = triggerPrecisionStrike(battleState, "A", hit.target.label);
+      const cInfo = bumpCombo(1);
+      const ev = triggerPrecisionStrike(battleState, "A", hit.target.label, cInfo.critMult);
       if (ev) {
         sound.precisionCrit();
         renderer.triggerPrecisionFx(hit.target, ev);
         appendBattleLog(ev);
         updateBattleHUD();
+        pushMission("precision_crit", 1);
         if (battleState.done) finishBattle();
       }
       return;
     }
     if (hit.kind === "battle_drone") {
+      bumpCombo(1);
       const ev = interceptBattleDrone(battleState, "A");
       if (ev) {
         sound.droneIntercept();
@@ -1339,7 +1562,32 @@ canvas.addEventListener("pointerup", (e) => {
     $("inspector").hidden = true;
     return;
   }
+  if (hit.kind === "leviathan") {
+    const ws = currentWalletState();
+    const cInfo = bumpCombo(1);
+    const dmg = Math.round((28 + (ws.buildings.cannon || 0) * 14 + totalFleetLevels(ws.fleet) * 4) * cInfo.critMult);
+    sound.cannon();
+    renderer.clickLeviathan(dmg);
+    pushMission("leviathan_hit", 1);
+    return;
+  }
+  if (hit.kind === "chest") {
+    const ws = currentWalletState();
+    const rank = commanderRankFor(ws.xp);
+    const cInfo = bumpCombo(1);
+    const isJackpot = !!hit.chest.jackpot;
+    const baseGold = (isJackpot ? 190 : 85) + rank.level * (isJackpot ? 35 : 15);
+    const baseXp = (isJackpot ? 75 : 32) + rank.level * (isJackpot ? 14 : 6);
+    ws.chestsCollected = (ws.chestsCollected || 0) + 1;
+    sound.chest(isJackpot);
+    const r = grantRewards(baseGold, baseXp, "chest");
+    renderer.collectChest(hit.chest, (isJackpot ? "★ JACKPOT +" : "+") + r.gold + "g +" + r.xp + " XP");
+    pushMission("chest_collected", 1);
+    toast((isJackpot ? "💎 JACKPOT CHEST! +" : "🪙 Treasure Chest opened: +") + r.gold + "g +" + r.xp + " XP" + (cInfo.mult > 1 ? " (" + cInfo.label + ")" : ""));
+    return;
+  }
   if (hit.kind === "raider") {
+    bumpCombo(1);
     sound.cannon();
     renderer.clickRaider(hit.raider);
     return;
@@ -1353,6 +1601,7 @@ canvas.addEventListener("pointerup", (e) => {
     sound.coin();
     const r = grantRewards(gold, xp, "ship");
     renderer.harvestBoat(hit.boat, "+" + r.gold + "g +" + r.xp + " XP");
+    pushMission("ship_harvest", 1);
     if (tier === "legendary") toast("👑 Legendary Treasure Galleon! +" + r.gold + "g +" + r.xp + " XP!");
     else toast("⛵ " + name + " harvested: +" + r.gold + "g +" + r.xp + " XP");
     return;
@@ -1662,6 +1911,7 @@ function loop(now) {
   const dt = (now - lastFrame) / 1000;
   lastFrame = now;
   stepLivingSky(dt);
+  stepComboAndEvents(dt);
   renderer.step(dt);
   renderer.render();
   requestAnimationFrame(loop);
@@ -1672,6 +1922,21 @@ async function boot() {
   renderer.setTheme(progress.theme || "day");
   renderer.setSky(livingSky ? sky : null);
   wireSkyControls();
+  document.querySelectorAll(".sector-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeSector = Number(btn.dataset.sector) === 2 ? 2 : 1;
+      window.__selectedStageId = null;
+      updateAllUI();
+    });
+  });
+  $("endless-start-btn")?.addEventListener("click", () => startEndlessWave(1));
+  $("summon-leviathan-btn")?.addEventListener("click", () => {
+    if (renderer.leviathan || leviathanSummonCd > 0) return;
+    const ws = currentWalletState();
+    const rank = commanderRankFor(ws.xp);
+    renderer.spawnLeviathan(rank.level);
+    updateLeviathanBarUI();
+  });
   try {
     const res = await fetch("./data/showcase.json");
     if (res.ok) showcase = await res.json();
@@ -1692,6 +1957,10 @@ window.__walletWorld = {
     battle: battleState ? { round: battleState.round, done: battleState.done, winner: battleState.winner, telegraph: battleState.enemyTelegraph } : null,
   }),
   spawnRaider: () => renderer.spawnRaider(),
+  spawnChest: (jackpot = false) => { const c = renderer.spawnTreasureChest(jackpot); renderer.render(); return c; },
+  spawnLeviathan: () => { const ws = currentWalletState(); const l = renderer.spawnLeviathan(commanderRankFor(ws.xp).level); renderer.render(); return l; },
+  triggerLevelUpDemo: () => { grantRewards(50, 120, "mission"); renderer.render(); },
+  bumpComboDemo: (n = 5) => bumpCombo(n),
   getWaterMetrics: () => ({
     horizonY: renderer._horizonY,
     originY: renderer._lastOrigin?.y,
@@ -1699,11 +1968,15 @@ window.__walletWorld = {
     boats: renderer.boats.map((b) => ({ id: b.id, angle: b.angle, screenX: b.screenX, screenY: b.screenY })),
     fleetShips: renderer.fleetShips.map((s) => ({ type: s.type, angle: s.angle, screenX: s.screenX, screenY: s.screenY })),
     raiders: renderer.raiders.map((r) => ({ id: r.id, angle: r.angle, screenX: r.screenX, screenY: r.screenY })),
+    chests: renderer.chests.map((c) => ({ id: c.id, angle: c.angle, screenX: c.screenX, screenY: c.screenY })),
+    leviathan: renderer.leviathan ? { angle: renderer.leviathan.angle, screenX: renderer.leviathan.screenX, screenY: renderer.leviathan.screenY, hp: renderer.leviathan.hp } : null,
   }),
   setOrbitAngle: (angle, spread = 0) => {
     renderer.boats.forEach((b, i) => { b.angle = angle + i * spread; });
     renderer.fleetShips.forEach((s, i) => { s.angle = angle + (i + 0.5) * spread; });
     renderer.raiders.forEach((r, i) => { r.angle = angle + i * spread; });
+    renderer.chests.forEach((c, i) => { c.angle = angle + i * spread; });
+    if (renderer.leviathan) renderer.leviathan.angle = angle;
     renderer.render();
   },
   setFleetDemo: (fleet) => {

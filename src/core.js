@@ -176,11 +176,26 @@ export function computeMetrics(snapshot) {
 
 // ---------- Commander Ranks (XP Progression) ----------
 export const COMMANDER_RANKS = [
-  { level: 1, name: "Castaway", minXp: 0, maxBuildingLv: 2, goldBonus: 0, lootBonus: 0, powerBonus: 0, perk: "Unlock Building Lv 2" },
-  { level: 2, name: "Harbor Captain", minXp: 120, maxBuildingLv: 3, goldBonus: 0.1, lootBonus: 0.08, powerBonus: 0.05, perk: "Building Lv 3 + 10% Gold" },
-  { level: 3, name: "Fleet Admiral", minXp: 300, maxBuildingLv: 4, goldBonus: 0.18, lootBonus: 0.15, powerBonus: 0.12, perk: "Unlocks Solar Orbital Ult [4] + Lv 4 Buildings" },
-  { level: 4, name: "Sea Warlord", minXp: 560, maxBuildingLv: 5, goldBonus: 0.28, lootBonus: 0.24, powerBonus: 0.2, perk: "Max Lv 5 Buildings + 24% Loot" },
-  { level: 5, name: "Solana Titan", minXp: 920, maxBuildingLv: 5, goldBonus: 0.4, lootBonus: 0.35, powerBonus: 0.3, perk: "Supreme Fleet (+30% Power & +40% Gold)" },
+  { level: 1,  name: "Castaway",               minXp: 0,     maxBuildingLv: 2, goldBonus: 0.00, lootBonus: 0.00, powerBonus: 0.00, critBonus: 0.00, fleetTier: 0, perk: "Unlock Building Lv 2" },
+  { level: 2,  name: "Deckhand Scout",         minXp: 90,    maxBuildingLv: 3, goldBonus: 0.08, lootBonus: 0.06, powerBonus: 0.04, critBonus: 0.02, fleetTier: 0, perk: "Building Lv 3 + 8% Gold" },
+  { level: 3,  name: "Harbor Captain",         minXp: 240,   maxBuildingLv: 4, goldBonus: 0.14, lootBonus: 0.12, powerBonus: 0.09, critBonus: 0.04, fleetTier: 0, perk: "Unlocks Solar Orbital Ult [4] + Lv 4 Buildings" },
+  { level: 4,  name: "Coastal Commander",      minXp: 440,   maxBuildingLv: 5, goldBonus: 0.20, lootBonus: 0.18, powerBonus: 0.14, critBonus: 0.06, fleetTier: 0, perk: "Max Lv 5 Buildings + 18% Loot" },
+  { level: 5,  name: "Corsair Captain",        minXp: 680,   maxBuildingLv: 5, goldBonus: 0.26, lootBonus: 0.22, powerBonus: 0.19, critBonus: 0.08, fleetTier: 1, perk: "✨ Warships gain Bronze-Gold Trim & +8% Crit" },
+  { level: 6,  name: "Reef Navigator",         minXp: 980,   maxBuildingLv: 5, goldBonus: 0.31, lootBonus: 0.27, powerBonus: 0.23, critBonus: 0.10, fleetTier: 1, perk: "+31% Harbor Gold & +23% Fleet Power" },
+  { level: 7,  name: "Privateer Commodore",    minXp: 1340,  maxBuildingLv: 5, goldBonus: 0.36, lootBonus: 0.32, powerBonus: 0.27, critBonus: 0.12, fleetTier: 1, perk: "+32% Bounty Loot & +12% Crit" },
+  { level: 8,  name: "Stormbreaker",           minXp: 1760,  maxBuildingLv: 5, goldBonus: 0.42, lootBonus: 0.36, powerBonus: 0.32, critBonus: 0.14, fleetTier: 1, perk: "Storm Mastery (+32% Power & +42% Gold)" },
+  { level: 9,  name: "Whale Hunter",           minXp: 2260,  maxBuildingLv: 5, goldBonus: 0.47, lootBonus: 0.41, powerBonus: 0.36, critBonus: 0.16, fleetTier: 1, perk: "+41% Boss Bounty & +36% Power" },
+  { level: 10, name: "Armada Admiral",         minXp: 2840,  maxBuildingLv: 5, goldBonus: 0.53, lootBonus: 0.46, powerBonus: 0.41, critBonus: 0.18, fleetTier: 2, perk: "✨ Warships gain Royal Gold Trim & Aura" },
+  { level: 11, name: "Validator Tactician",    minXp: 3520,  maxBuildingLv: 5, goldBonus: 0.58, lootBonus: 0.50, powerBonus: 0.45, critBonus: 0.20, fleetTier: 2, perk: "+45% Fleet Power & +20% Crit" },
+  { level: 12, name: "Abyssal Marauder",       minXp: 4300,  maxBuildingLv: 5, goldBonus: 0.64, lootBonus: 0.55, powerBonus: 0.50, critBonus: 0.22, fleetTier: 2, perk: "Frontier Ready (+50% Power & +55% Loot)" },
+  { level: 13, name: "Epoch Conqueror",        minXp: 5180,  maxBuildingLv: 5, goldBonus: 0.69, lootBonus: 0.59, powerBonus: 0.54, critBonus: 0.24, fleetTier: 2, perk: "+69% Harbor Gold & +54% Power" },
+  { level: 14, name: "Citadel Overlord",       minXp: 6180,  maxBuildingLv: 5, goldBonus: 0.74, lootBonus: 0.64, powerBonus: 0.58, critBonus: 0.26, fleetTier: 2, perk: "+64% Loot & +58% Fleet Power" },
+  { level: 15, name: "Solana Warlord",         minXp: 7320,  maxBuildingLv: 5, goldBonus: 0.80, lootBonus: 0.68, powerBonus: 0.63, critBonus: 0.28, fleetTier: 3, perk: "✨ Warships gain Mythic Solar Trim & Radiant Aura" },
+  { level: 16, name: "Blockspace Emperor",     minXp: 8600,  maxBuildingLv: 5, goldBonus: 0.85, lootBonus: 0.72, powerBonus: 0.67, critBonus: 0.30, fleetTier: 3, perk: "+85% Gold & +67% Fleet Power" },
+  { level: 17, name: "Mainnet Leviathan",      minXp: 10040, maxBuildingLv: 5, goldBonus: 0.90, lootBonus: 0.76, powerBonus: 0.71, critBonus: 0.32, fleetTier: 3, perk: "+76% Loot & +32% Crit" },
+  { level: 18, name: "Genesis Vanguard",       minXp: 11640, maxBuildingLv: 5, goldBonus: 0.94, lootBonus: 0.80, powerBonus: 0.74, critBonus: 0.34, fleetTier: 3, perk: "+94% Gold & +74% Power" },
+  { level: 19, name: "Eternal Sea Sovereign",  minXp: 13420, maxBuildingLv: 5, goldBonus: 0.97, lootBonus: 0.83, powerBonus: 0.77, critBonus: 0.36, fleetTier: 3, perk: "+83% Loot & +77% Power" },
+  { level: 20, name: "Sovereign of the Chain", minXp: 15400, maxBuildingLv: 5, goldBonus: 1.00, lootBonus: 0.85, powerBonus: 0.80, critBonus: 0.40, fleetTier: 3, perk: "👑 Supreme Fleet (+80% Power, +100% Gold, +40% Crit)" },
 ];
 
 export function commanderRankFor(xp) {
@@ -643,9 +658,15 @@ export function combatStats(metrics, buildings = null, options = {}) {
 }
 
 // ---------- 6-Stage "Conquer the Solana Sea" Campaign ----------
+export const CAMPAIGN_SECTORS = [
+  { id: 1, name: "Sector I: Inner Archipelago", subtitle: "Stages 1–6 · Starter reefs to Jupiter v6" },
+  { id: 2, name: "Sector II: Abyssal Whale Frontier", subtitle: "Stages 7–12 · High-tier Solana protocol legends" },
+];
+
 export const CAMPAIGN_STAGES = [
   {
     id: "stage-1",
+    sector: 1,
     chart: { x: 0.14, y: 0.72, region: "Western Shallows", icon: "⚓" },
     stage: 1,
     address: "5fiD8HZDYPCJAzj3uZ4Hqnt4GDV2fGYn4m52GQCj23zz",
@@ -666,6 +687,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-2",
+    sector: 1,
     chart: { x: 0.30, y: 0.42, region: "Trade Strait", icon: "⛵" },
     stage: 2,
     address: "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9",
@@ -686,6 +708,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-3",
+    sector: 1,
     chart: { x: 0.49, y: 0.72, region: "Foundry Ridge", icon: "🔥" },
     stage: 3,
     address: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
@@ -706,6 +729,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-4",
+    sector: 1,
     chart: { x: 0.63, y: 0.34, region: "Liquidity Atoll", icon: "💎" },
     stage: 4,
     address: "So11111111111111111111111111111111111111112",
@@ -726,6 +750,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-5",
+    sector: 1,
     chart: { x: 0.79, y: 0.65, region: "Royal Trench", icon: "👑" },
     stage: 5,
     address: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
@@ -746,11 +771,12 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-6",
+    sector: 1,
     chart: { x: 0.87, y: 0.22, region: "Program Spire", icon: "☠" },
     stage: 6,
     address: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     name: "Jupiter v6 Titan Citadel",
-    subtitle: "Final Program Boss · Multi-Phase Overclock",
+    subtitle: "Sector I Final Boss · Multi-Phase Overclock",
     difficulty: "FINAL BOSS · Stage 6",
     isBoss: true,
     recommendedPower: 1580,
@@ -764,14 +790,146 @@ export const CAMPAIGN_STAGES = [
     firstClearBonus: 600,
     advice: "Max your island to Lv 5 structures, unlock Solar Orbital Ult [4], and counter every Orbital Beam with Perfect Block!",
   },
+  // ---------- Sector II: Abyssal Whale Frontier (Stages 7–12) ----------
+  {
+    id: "stage-7",
+    sector: 2,
+    chart: { x: 0.14, y: 0.70, region: "AMM Breaker Reef", icon: "🌊" },
+    stage: 7,
+    address: "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    name: "Raydium Reef",
+    subtitle: "Deep-pool AMM fortress · Rapid liquidity salvos",
+    difficulty: "Frontier · Stage 7",
+    isBoss: false,
+    recommendedPower: 1850,
+    bossProfile: { hp: 3400, atk: 198, def: 132, spd: 56 },
+    telegraphEvery: 2,
+    telegraphName: "CONCENTRATED POOL SURGE",
+    phase2At: 0.48,
+    phase2Name: "RAYDIUM FLASH LIQUIDITY!",
+    rewardGold: 1850,
+    rewardXp: 680,
+    firstClearBonus: 750,
+    advice: "Deploy Destroyers & Dreadnoughts in Build & Fleet and click TARGET LOCK weak points for 1.75× crits!",
+  },
+  {
+    id: "stage-8",
+    sector: 2,
+    chart: { x: 0.30, y: 0.36, region: "Relic Bastion", icon: "🏛" },
+    stage: 8,
+    address: "M2mx93ekt1fmXSVkTrUL9xVFHkmME8HTUi5Cyc5aF7K",
+    name: "Magic Eden Fortress",
+    subtitle: "Armored relic citadel · Drone swarm escort",
+    difficulty: "Frontier · Stage 8",
+    isBoss: false,
+    recommendedPower: 2180,
+    bossProfile: { hp: 4100, atk: 224, def: 148, spd: 60 },
+    telegraphEvery: 2,
+    telegraphName: "FLOOR SWEEP VOLLEY",
+    phase2At: 0.5,
+    phase2Name: "MYTHIC MINT STORM!",
+    rewardGold: 2350,
+    rewardXp: 840,
+    firstClearBonus: 920,
+    advice: "Intercept incoming Boss Drones for +12 energy and invest Skill Points in Combat & Defense branches!",
+  },
+  {
+    id: "stage-9",
+    sector: 2,
+    chart: { x: 0.48, y: 0.72, region: "Staked Deep", icon: "⚓" },
+    stage: 9,
+    address: "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+    name: "Marinade Citadel",
+    subtitle: "Liquid-staked dreadnought fleet · Heavy armor",
+    difficulty: "Brutal · Stage 9",
+    isBoss: true,
+    recommendedPower: 2560,
+    bossProfile: { hp: 4950, atk: 254, def: 168, spd: 62 },
+    telegraphEvery: 2,
+    telegraphName: "EPOCH STAKE TSUNAMI",
+    phase2At: 0.5,
+    phase2Name: "MARINADE TIDE OVERLOAD!",
+    rewardGold: 2950,
+    rewardXp: 1020,
+    firstClearBonus: 1150,
+    advice: "Push Commander Rank to Lv 10+ (Armada Admiral) and time Aegis Shield [2] on every Epoch Stake Tsunami!",
+  },
+  {
+    id: "stage-10",
+    sector: 2,
+    chart: { x: 0.64, y: 0.34, region: "Perps Maelstrom", icon: "⚡" },
+    stage: 10,
+    address: "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH",
+    name: "Drift Storm Spire",
+    subtitle: "10x leverage hurricane citadel · Relentless crits",
+    difficulty: "RAID BOSS · Stage 10",
+    isBoss: true,
+    recommendedPower: 3020,
+    bossProfile: { hp: 5850, atk: 288, def: 186, spd: 68 },
+    telegraphEvery: 2,
+    telegraphName: "LIQUIDATION LIGHTNING",
+    phase2At: 0.5,
+    phase2Name: "DRIFT PERP MAELSTROM!",
+    rewardGold: 3650,
+    rewardXp: 1240,
+    firstClearBonus: 1450,
+    advice: "Stack Combo hits on weak points and chain Storm Strike [3] with Solar Orbital Ult [4]!",
+  },
+  {
+    id: "stage-11",
+    sector: 2,
+    chart: { x: 0.77, y: 0.66, region: "RPC Horizon", icon: "🛰" },
+    stage: 11,
+    address: "He1iusvp5azq2282d7z6w7g4r8t9y2u3i4o5p6a7s8d9",
+    name: "Helius Observatory",
+    subtitle: "High-speed RPC laser dreadnought · Precision beams",
+    difficulty: "RAID BOSS · Stage 11",
+    isBoss: true,
+    recommendedPower: 3540,
+    bossProfile: { hp: 6900, atk: 326, def: 208, spd: 74 },
+    telegraphEvery: 2,
+    telegraphName: "WEBHOOK ORBITAL LASER",
+    phase2At: 0.5,
+    phase2Name: "HELIUS ZERO-LATENCY OVERCLOCK!",
+    rewardGold: 4500,
+    rewardXp: 1520,
+    firstClearBonus: 1800,
+    advice: "Upgrade Dreadnoughts to Lv 4+ and unlock all Defense & Combat skills before challenging the Observatory!",
+  },
+  {
+    id: "stage-12",
+    sector: 2,
+    chart: { x: 0.79, y: 0.23, region: "Genesis Abyss", icon: "👑" },
+    stage: 12,
+    address: "Vote111111111111111111111111111111111111111",
+    name: "Genesis Validator Throne",
+    subtitle: "Apex Sovereign of Solana · Ultimate Naval Boss",
+    difficulty: "APEX BOSS · Stage 12",
+    isBoss: true,
+    recommendedPower: 4150,
+    bossProfile: { hp: 8400, atk: 372, def: 234, spd: 80 },
+    telegraphEvery: 2,
+    telegraphName: "CONSENSUS SUPER-NOVA",
+    phase2At: 0.55,
+    phase2Name: "GENESIS FINALITY OVERDRIVE!",
+    rewardGold: 6200,
+    rewardXp: 2100,
+    firstClearBonus: 2600,
+    advice: "Reach Solana Warlord (Lv 15+), max your Warship Armada, nail every Perfect Block and weak-point crit!",
+  },
 ];
 
-
-export function getCampaignChartData(walletState = null, playerPower = 0) {
+export function getCampaignChartData(walletState = null, playerPower = 0, sector = 1) {
+  const secId = sector === 2 ? 2 : 1;
   const starsMap = walletState?.campaignStars || {};
-  const nodes = CAMPAIGN_STAGES.map((st, idx) => {
+  const allClearedCount = CAMPAIGN_STAGES.filter((s) => (starsMap[s.id] || 0) > 0).length;
+  const allTotalStars = CAMPAIGN_STAGES.reduce((sum, s) => sum + Math.max(0, Math.min(3, Number(starsMap[s.id]) || 0)), 0);
+
+  const sectorStages = CAMPAIGN_STAGES.filter((s) => (s.sector || 1) === secId);
+  const nodes = sectorStages.map((st) => {
+    const globalIdx = CAMPAIGN_STAGES.findIndex((x) => x.id === st.id);
     const stars = starsMap[st.id] || 0;
-    const prevCleared = idx === 0 || (starsMap[CAMPAIGN_STAGES[idx - 1].id] || 0) > 0;
+    const prevCleared = globalIdx === 0 || (starsMap[CAMPAIGN_STAGES[globalIdx - 1].id] || 0) > 0;
     const ratio = st.recommendedPower > 0 ? playerPower / st.recommendedPower : 1;
     const readiness = ratio >= 0.92 ? "ready" : ratio >= 0.65 ? "tough" : "danger";
     return {
@@ -804,12 +962,161 @@ export function getCampaignChartData(walletState = null, playerPower = 0) {
     ? { x: (lastCleared.x + nextTarget.x) * 0.5, y: (lastCleared.y + nextTarget.y) * 0.5, stageId: nextTarget.id }
     : { x: Math.max(0.06, nodes[0].x - 0.06), y: Math.min(0.88, nodes[0].y + 0.08), stageId: nodes[0].id };
   return {
+    sector: secId,
     nodes,
     routes,
     nextStageId: nextTarget.id,
     flagship,
     clearedCount: nodes.filter((n) => n.cleared).length,
     totalStars: nodes.reduce((sum, n) => sum + n.stars, 0),
+    allClearedCount,
+    allTotalStars,
+    maxStars: CAMPAIGN_STAGES.length * 3,
+  };
+}
+
+// ---------- Endless Survival Wave Generator ----------
+const ENDLESS_NAMES = [
+  { name: "Corsair Skiff Pack", addr: "5fiD8HZDYPCJAzj3uZ4Hqnt4GDV2fGYn4m52GQCj23zz", tele: "CORSAIR VOLLEY" },
+  { name: "Reef Raider Flotilla", addr: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", tele: "BROADSIDE SURGE" },
+  { name: "Abyssal Whale Dreadnought", addr: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY", tele: "ABYSSAL TSUNAMI" },
+  { name: "Stormfront Privateers", addr: "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8", tele: "LIGHTNING SALVO" },
+  { name: "Shadow Validator Armada", addr: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", tele: "FINALITY BEAM" },
+];
+
+export function createEndlessWaveStage(wave = 1) {
+  const w = Math.max(1, Math.floor(Number(wave) || 1));
+  const tpl = ENDLESS_NAMES[(w - 1) % ENDLESS_NAMES.length];
+  const isBoss = w % 3 === 0;
+  const scale = Math.pow(1.24, w - 1) * (isBoss ? 1.22 : 1);
+  const hp = Math.round(280 * scale);
+  const atk = Math.round(28 * Math.pow(1.17, w - 1) * (isBoss ? 1.15 : 1));
+  const def = Math.round(18 * Math.pow(1.15, w - 1) * (isBoss ? 1.12 : 1));
+  const spd = Math.min(92, Math.round(20 + w * 4.5));
+  return {
+    id: "endless-" + w,
+    isEndless: true,
+    wave: w,
+    stage: w,
+    address: tpl.addr,
+    name: "Wave " + w + " · " + tpl.name,
+    subtitle: isBoss ? "Endless Boss Wave · Phase 2 Enrage" : "Endless Survival Wave " + w,
+    difficulty: isBoss ? "ENDLESS BOSS · W" + w : "ENDLESS · Wave " + w,
+    isBoss,
+    recommendedPower: Math.round(190 * Math.pow(1.21, w - 1)),
+    bossProfile: { hp, atk, def, spd },
+    telegraphEvery: isBoss ? 2 : 3,
+    telegraphName: tpl.tele,
+    phase2At: isBoss ? 0.5 : 0,
+    phase2Name: isBoss ? "WAVE " + w + " OVERDRIVE!" : null,
+    rewardGold: Math.round((110 + w * 48) * (isBoss ? 1.45 : 1)),
+    rewardXp: Math.round((60 + w * 26) * (isBoss ? 1.4 : 1)),
+    firstClearBonus: 0,
+    advice: "Chain Perfect Blocks [2] and Weak-Point Crits to survive deeper Endless waves!",
+  };
+}
+
+// ---------- Live Combo Multiplier System ----------
+export const COMBO_TIERS = [
+  { min: 0,  mult: 1, critMult: 1.00, label: "x1",               tier: 0 },
+  { min: 2,  mult: 2, critMult: 1.12, label: "x2 COMBO",         tier: 1 },
+  { min: 5,  mult: 3, critMult: 1.24, label: "x3 HOT STREAK",    tier: 2 },
+  { min: 10, mult: 5, critMult: 1.40, label: "x5 UNSTOPPABLE!",  tier: 3 },
+];
+
+export function comboMultiplierFor(streak = 0) {
+  const s = Math.max(0, Math.floor(Number(streak) || 0));
+  let cur = COMBO_TIERS[0];
+  for (const t of COMBO_TIERS) {
+    if (s >= t.min) cur = t;
+  }
+  return { ...cur, streak: s };
+}
+
+// ---------- 3 Rotating Live Missions ----------
+export const MISSION_POOL = [
+  { type: "raider_sunk",     title: "Sink Pirate Raiders",       target: 2, baseGold: 130, baseXp: 75,  icon: "☠" },
+  { type: "chest_collected", title: "Collect Treasure Chests",   target: 1, baseGold: 110, baseXp: 65,  icon: "💎" },
+  { type: "leviathan_hit",   title: "Strike the Sea Leviathan",  target: 5, baseGold: 140, baseXp: 85,  icon: "🐉" },
+  { type: "leviathan_slain", title: "Slay a Sea Leviathan",      target: 1, baseGold: 260, baseXp: 150, icon: "⚔" },
+  { type: "precision_crit",  title: "Land Battle Precision Crits", target: 2, baseGold: 165, baseXp: 95, icon: "🎯" },
+  { type: "upgrade",         title: "Upgrade Island or Warship", target: 1, baseGold: 120, baseXp: 70,  icon: "🔨" },
+  { type: "raid_win",        title: "Win a Campaign or Endless Raid", target: 1, baseGold: 190, baseXp: 110, icon: "🏆" },
+  { type: "ship_harvest",    title: "Harvest Supply Ships",      target: 2, baseGold: 100, baseXp: 55,  icon: "⛵" },
+];
+
+function buildMissionInstance(tpl, seq, cmdLevel = 1) {
+  const scale = 1 + Math.max(0, cmdLevel - 1) * 0.14;
+  return {
+    id: "m-" + seq + "-" + tpl.type,
+    type: tpl.type,
+    title: tpl.title,
+    icon: tpl.icon,
+    target: tpl.target,
+    progress: 0,
+    rewardGold: Math.round(tpl.baseGold * scale),
+    rewardXp: Math.round(tpl.baseXp * scale),
+  };
+}
+
+export function ensureActiveMissions(walletState) {
+  if (!walletState) return [];
+  if (!Array.isArray(walletState.missions)) walletState.missions = [];
+  if (typeof walletState.missionSeq !== "number") walletState.missionSeq = 1;
+  const cmdLv = commanderRankFor(walletState.xp || 0).level;
+  const activeTypes = new Set(walletState.missions.map((m) => m.type));
+  // Starter set prioritizes immediately fun home-ocean actions
+  const preferredOrder = [
+    "chest_collected", "raider_sunk", "leviathan_hit",
+    "upgrade", "raid_win", "precision_crit", "ship_harvest", "leviathan_slain",
+  ];
+  while (walletState.missions.length < 3) {
+    const startIdx = (walletState.missionSeq - 1) % preferredOrder.length;
+    let picked = null;
+    for (let offset = 0; offset < preferredOrder.length; offset++) {
+      const t = preferredOrder[(startIdx + offset) % preferredOrder.length];
+      if (!activeTypes.has(t)) {
+        picked = MISSION_POOL.find((x) => x.type === t);
+        break;
+      }
+    }
+    if (!picked) picked = MISSION_POOL[walletState.missionSeq % MISSION_POOL.length];
+    const inst = buildMissionInstance(picked, walletState.missionSeq++, cmdLv);
+    walletState.missions.push(inst);
+    activeTypes.add(inst.type);
+  }
+  return walletState.missions;
+}
+
+export function recordMissionProgress(walletState, eventType, amount = 1) {
+  if (!walletState || !eventType || amount <= 0) return [];
+  const list = ensureActiveMissions(walletState);
+  const newlyCompleted = [];
+  for (const m of list) {
+    if (m.type !== eventType) continue;
+    const wasDone = m.progress >= m.target;
+    m.progress = Math.min(m.target, m.progress + amount);
+    if (!wasDone && m.progress >= m.target) {
+      newlyCompleted.push(m);
+    }
+  }
+  return newlyCompleted;
+}
+
+export function claimMissionReward(walletState, missionId) {
+  if (!walletState) return null;
+  const list = ensureActiveMissions(walletState);
+  const idx = list.findIndex((m) => m.id === missionId);
+  if (idx === -1) return null;
+  const m = list[idx];
+  if (m.progress < m.target) return null;
+  list.splice(idx, 1);
+  ensureActiveMissions(walletState);
+  return {
+    mission: m,
+    gold: m.rewardGold,
+    xp: m.rewardXp,
+    replacement: list[list.length - 1],
   };
 }
 
@@ -1234,6 +1541,12 @@ export function freshWalletState() {
     harborBank: 0,
     raidersSunk: 0,
     perfectBlocks: 0,
+    bestEndlessWave: 0,
+    chestsCollected: 0,
+    leviathansSlain: 0,
+    maxCombo: 0,
+    missions: [],
+    missionSeq: 1,
   };
 }
 
@@ -1269,6 +1582,11 @@ export function getWalletState(progress, address) {
   ws.xp = Math.max(0, Math.round(Number(ws.xp) || 0));
   ws.harborBank = Math.max(0, Number(ws.harborBank) || 0);
   if (!ws.campaignStars || typeof ws.campaignStars !== "object") ws.campaignStars = {};
+  ws.bestEndlessWave = Math.max(0, Math.floor(Number(ws.bestEndlessWave) || 0));
+  ws.chestsCollected = Math.max(0, Math.floor(Number(ws.chestsCollected) || 0));
+  ws.leviathansSlain = Math.max(0, Math.floor(Number(ws.leviathansSlain) || 0));
+  ws.maxCombo = Math.max(0, Math.floor(Number(ws.maxCombo) || 0));
+  ensureActiveMissions(ws);
   return ws;
 }
 
@@ -1557,13 +1875,13 @@ export function useBattleAbility(state, side, abilityId) {
   return null;
 }
 
-export function triggerPrecisionStrike(state, side = "A", targetLabel = "Weak Point") {
+export function triggerPrecisionStrike(state, side = "A", targetLabel = "Weak Point", comboCritMult = 1) {
   if (!state || state.done) return null;
   const actor = side === "A" ? state.a : state.b;
   const target = side === "A" ? state.b : state.a;
   const hit = resolveHit(state, actor, target, 1.0, "precision_crit", {
     forceCrit: true,
-    critMult: 1.75,
+    critMult: 1.75 * Math.max(1, Math.min(1.6, Number(comboCritMult) || 1)),
     ignoreDisrupt: true,
   });
   if (side === "A") {

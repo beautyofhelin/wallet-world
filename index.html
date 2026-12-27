@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wallet World — Solana Island Builder &amp; Naval Combat</title>
-  <meta name="description" content="Turn any public Solana wallet into a living island fortress. Build coastal cannon batteries, sink invading pirate raiders, and conquer 6 legendary Solana bosses.">
+  <meta name="description" content="Turn any public Solana wallet into a living island fortress. Build coastal cannon batteries, sink invading pirate raiders, and conquer 12 legendary Solana bosses, hunt the Abyssal Sea Leviathan, and climb 20 Commander Levels.">
   <meta property="og:title" content="Wallet World — Solana Island Builder &amp; Naval Combat">
   <meta property="og:description" content="Build 3D island defenses on top of live Solana mainnet data, fend off pirate raiders, and conquer whale bosses in tactical naval battles.">
   <meta property="og:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
@@ -22,7 +22,7 @@
     </a>
 
     <nav class="tabs" aria-label="Game modes">
-      <button class="tab active" data-mode="island" id="tab-island">Island</button>
+      <button class="tab active" data-mode="island" id="tab-island">Island <span class="tab-badge" id="island-badge" hidden>0</span></button>
       <button class="tab" data-mode="build" id="tab-build">Build &amp; Fleet <span class="tab-badge" id="build-badge" hidden>0</span></button>
       <button class="tab" data-mode="skills" id="tab-skills">Skills <span class="tab-badge skill" id="skills-badge" hidden>0</span></button>
       <button class="tab" data-mode="campaign" id="tab-campaign">Campaign <span class="tab-badge star" id="campaign-badge">0★</span></button>
@@ -64,6 +64,27 @@
         <!-- Active Pirate Raider Alert -->
         <div class="raider-alert" id="raider-alert" hidden>
           <span>☠ RAIDER ATTACK! Click red warship to fire!</span>
+        </div>
+
+        <!-- Active Sea Leviathan Boss Alert -->
+        <div class="leviathan-alert" id="leviathan-alert" hidden>
+          <span id="leviathan-alert-text">🐉 ABYSSAL LEVIATHAN! Click to strike! · 20s</span>
+        </div>
+
+        <!-- Live Combo Multiplier HUD -->
+        <div class="combo-hud" id="combo-hud" hidden>
+          <div class="combo-top">
+            <strong id="combo-label">x2 COMBO</strong>
+            <span id="combo-streak">2 hits</span>
+          </div>
+          <div class="combo-track"><div class="combo-fill" id="combo-decay-fill"></div></div>
+        </div>
+
+        <!-- Celebratory Commander Level-Up Overlay -->
+        <div class="levelup-banner" id="levelup-banner" hidden>
+          <span class="levelup-kicker">★ COMMANDER LEVEL UP! ★</span>
+          <strong id="levelup-title">Lv 2 · Deckhand Scout</strong>
+          <span class="levelup-perk" id="levelup-perk">+1 Skill Point · Unlock Building Lv 3</span>
         </div>
 
         <!-- Live 3D Battle HUD -->
@@ -261,6 +282,21 @@
           </div>
         </form>
 
+        <section class="card missions-card" id="missions-card">
+          <div class="card-head">
+            <h2>Live Missions &amp; Sea Events</h2>
+            <span class="combo-mini" id="missions-combo-pill">Combo x1</span>
+          </div>
+          <div class="leviathan-bar">
+            <div class="leviathan-bar-info">
+              <strong>🐉 Abyssal Sea Leviathan</strong>
+              <span class="muted" id="leviathan-cd-lbl">Ready to summon for massive Gold &amp; XP</span>
+            </div>
+            <button type="button" class="btn small danger" id="summon-leviathan-btn">Summon</button>
+          </div>
+          <div class="missions-list" id="missions-list"></div>
+        </section>
+
         <section class="card">
           <div class="card-head">
             <h2 id="city-heading">Island Overview</h2>
@@ -334,13 +370,29 @@
 
       <!-- CAMPAIGN PANE -->
       <div class="pane" id="pane-campaign" hidden>
+        <section class="card endless-card" id="endless-card">
+          <div class="card-head">
+            <h2>♾ Endless Survival Mode</h2>
+            <span class="endless-best" id="endless-best-lbl">Best Wave: 0</span>
+          </div>
+          <p class="muted small-copy" id="endless-preview">Face infinite escalating Solana fleets back-to-back. Every 3rd wave unleashes a Phase 2 Boss!</p>
+          <div class="endless-actions">
+            <span class="muted small-copy" id="endless-next-reward">Wave 1 · +158g · +86 XP</span>
+            <button type="button" class="btn small primary" id="endless-start-btn">⚔ Launch Wave 1</button>
+          </div>
+        </section>
+
         <section class="card">
           <div class="card-head">
             <h2>Conquer the Solana Sea</h2>
-            <span class="muted" id="campaign-summary">0 / 6 · 0 / 18 ★</span>
+            <span class="muted" id="campaign-summary">0 / 12 · 0 / 36 ★</span>
           </div>
           <div class="bar"><div class="bar-fill gold" id="campaign-fill"></div></div>
-          <p class="muted small-copy">Start at Stage 1 to farm Gold &amp; XP. Whale bosses like <strong>toly.sol</strong> and <strong>Jupiter v6</strong> will crush under-leveled fleets — upgrade your island and time Aegis Shield [2]!</p>
+          <p class="muted small-copy">12 stages across 2 Sea Sectors. Farm Gold &amp; XP in Sector I, then storm the Abyssal Whale Frontier in Sector II!</p>
+          <div class="sector-tabs" id="sector-tabs" role="tablist" aria-label="Campaign sectors">
+            <button type="button" class="sector-btn active" data-sector="1" id="sector-btn-1">Sector I · Stages 1–6</button>
+            <button type="button" class="sector-btn" data-sector="2" id="sector-btn-2">Sector II · Stages 7–12</button>
+          </div>
           <div class="sea-chart-wrap" id="sea-chart-wrap">
             <svg id="sea-chart" class="sea-chart-svg" viewBox="0 0 420 250" role="img" aria-label="Solana Sea Nautical Chart"></svg>
             <div class="chart-selected-card" id="sea-chart-selected"></div>

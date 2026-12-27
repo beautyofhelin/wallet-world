@@ -1032,3 +1032,265 @@ input:focus { outline: none; border-color: var(--accent); }
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ---------- Wallet World v6: Combo HUD, Leviathan, Level-Up Banner, Missions, Sectors & Endless ---------- */
+.leviathan-alert {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: linear-gradient(135deg, rgba(16, 62, 74, 0.94), rgba(56, 16, 52, 0.94));
+  border: 1px solid rgba(78, 245, 214, 0.65);
+  color: #eafffa;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  box-shadow: 0 6px 22px rgba(10, 42, 66, 0.55);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.combo-hud {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 13;
+  min-width: 124px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(24, 16, 48, 0.92), rgba(56, 22, 46, 0.92));
+  border: 1px solid rgba(255, 216, 89, 0.68);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.combo-hud.tier-3 {
+  border-color: #56ffe3;
+  box-shadow: 0 0 24px rgba(86, 255, 227, 0.42);
+}
+.combo-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.combo-top strong {
+  color: #ffe26a;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}
+.combo-top span {
+  color: #b7d7f5;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.combo-track {
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.combo-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ffcf4d, #56ffe3);
+  transition: width 0.08s linear;
+}
+.levelup-banner {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 24px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(18, 28, 56, 0.95), rgba(56, 38, 12, 0.95));
+  border: 1.5px solid rgba(255, 224, 102, 0.88);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.58), 0 0 28px rgba(255, 214, 72, 0.35);
+  pointer-events: none;
+  text-align: center;
+  animation: lvPop 0.35s ease-out;
+}
+.levelup-banner[hidden] { display: none; }
+.levelup-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  color: #ffe26a;
+}
+.levelup-banner strong {
+  font-size: 18px;
+  color: #ffffff;
+}
+.levelup-perk {
+  font-size: 12px;
+  color: #7efae0;
+  font-weight: 600;
+}
+@keyframes lvPop {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.missions-card {
+  border-color: rgba(78, 245, 214, 0.24);
+}
+.combo-mini {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 216, 89, 0.14);
+  color: #ffe26a;
+  border: 1px solid rgba(255, 216, 89, 0.32);
+}
+.leviathan-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(17, 50, 68, 0.72), rgba(48, 18, 52, 0.65));
+  border: 1px solid rgba(78, 245, 214, 0.32);
+  margin-bottom: 10px;
+}
+.leviathan-bar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.leviathan-bar-info strong {
+  font-size: 12.5px;
+  color: #e9fffb;
+}
+.leviathan-bar-info span {
+  font-size: 11px;
+}
+.missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mission-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(11, 22, 42, 0.62);
+  border: 1px solid rgba(120, 175, 230, 0.16);
+}
+.mission-row.ready {
+  background: linear-gradient(135deg, rgba(16, 62, 54, 0.78), rgba(44, 42, 16, 0.74));
+  border-color: rgba(94, 240, 194, 0.65);
+}
+.mission-main {
+  flex: 1;
+  min-width: 0;
+}
+.mission-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8f3ff;
+}
+.mission-prog-lbl {
+  font-size: 11px;
+  color: #9ec0e2;
+  white-space: nowrap;
+}
+.mission-bar {
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.mission-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4cc9ff, #5ef0c2);
+}
+.mission-reward-tag {
+  font-size: 10.5px;
+  color: #ffd866;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sector-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.sector-btn {
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 180, 240, 0.24);
+  background: rgba(11, 24, 46, 0.72);
+  color: #a9c7e8;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sector-btn.active {
+  background: linear-gradient(135deg, rgba(24, 72, 114, 0.92), rgba(18, 96, 108, 0.92));
+  border-color: rgba(94, 240, 194, 0.72);
+  color: #ffffff;
+  box-shadow: 0 3px 12px rgba(30, 180, 210, 0.25);
+}
+
+.endless-card {
+  border-color: rgba(255, 190, 82, 0.34);
+  background: linear-gradient(155deg, rgba(16, 26, 52, 0.88), rgba(38, 18, 48, 0.82));
+}
+.endless-best {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffe26a;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 216, 89, 0.16);
+  border: 1px solid rgba(255, 216, 89, 0.38);
+}
+.endless-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .leviathan-alert {
+    top: 46px;
+    font-size: 10.5px;
+    padding: 5px 10px;
+    max-width: calc(100% - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .combo-hud {
+    top: 8px;
+    right: 8px;
+    min-width: 102px;
+    padding: 5px 8px;
+  }
+  .levelup-banner {
+    width: calc(100% - 28px);
+    padding: 10px 14px;
+  }
+}

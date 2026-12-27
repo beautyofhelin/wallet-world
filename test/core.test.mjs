@@ -20,7 +20,8 @@ import {
   triggerPrecisionStrike,
   interceptBattleDrone,
   applyDroneImpact,
-  getCampaignChartData,
+  CAMPAIGN_SECTORS, getCampaignChartData, createEndlessWaveStage,
+  COMBO_TIERS, comboMultiplierFor, ensureActiveMissions, recordMissionProgress, claimMissionReward,
 } from "../src/core.js";
 
 const showcase = JSON.parse(fs.readFileSync(new URL("../data/showcase.json", import.meta.url), "utf8"));
@@ -101,7 +102,7 @@ test("different addresses get different coastlines or layouts", () => {
 test("tiers and commander ranks are ordered and progress stays within 0..1", () => {
   assert.equal(TIERS.length, 6);
   for (let i = 1; i < TIERS.length; i++) assert.ok(TIERS[i].min > TIERS[i - 1].min);
-  assert.equal(COMMANDER_RANKS.length, 5);
+  assert.equal(COMMANDER_RANKS.length, 20);
   const r1 = commanderRankFor(0);
   assert.equal(r1.level, 1);
   assert.equal(r1.maxBuildingLv, 2);
@@ -423,4 +424,85 @@ test("v5 nautical sea chart data lays out all 6 Solana boss islands with routes 
     assert.ok(["ready", "tough", "danger"].includes(n.readiness));
   }
   assert.ok(chart.flagship.x > 0 && chart.flagship.y > 0);
+});
+
+test("v6 20-level commander progression scales smoothly with milestone fleet tiers and skill points", () => {
+  assert.equal(COMMANDER_RANKS.length, 20);
+  assert.equal(COMMANDER_RANKS[0].name, "Castaway");
+  assert.equal(COMMANDER_RANKS[4].name, "Corsair Captain");
+  assert.equal(COMMANDER_RANKS[9].name, "Armada Admiral");
+  assert.equal(COMMANDER_RANKS[14].name, "Solana Warlord");
+  assert.equal(COMMANDER_RANKS[19].name, "Sovereign of the Chain");
+  for (let i = 1; i < COMMANDER_RANKS.length; i++) {
+    assert.ok(COMMANDER_RANKS[i].minXp > COMMANDER_RANKS[i - 1].minXp, "XP curve must strictly increase");
+    assert.ok(COMMANDER_RANKS[i].powerBonus >= COMMANDER_RANKS[i - 1].powerBonus);
+  }
+  assert.equal(commanderRankFor(COMMANDER_RANKS[4].minXp).fleetTier, 1);
+  assert.equal(commanderRankFor(COMMANDER_RANKS[9].minXp).fleetTier, 2);
+  assert.equal(commanderRankFor(COMMANDER_RANKS[14].minXp).fleetTier, 3);
+  const ws = { xp: COMMANDER_RANKS[9].minXp, campaignStars: {}, skills: {} };
+  assert.equal(earnedSkillPoints(ws), 9);
+});
+
+test("v6 12-stage campaign spans 2 sea sectors with valid Solana addresses and chart data", () => {
+  assert.equal(CAMPAIGN_SECTORS.length, 2);
+  assert.equal(CAMPAIGN_STAGES.length, 12);
+  for (const st of CAMPAIGN_STAGES) {
+    assert.equal(isValidAddress(st.address), true, "Valid Base58 address for " + st.name);
+    assert.ok(st.sector === 1 || st.sector === 2);
+  }
+  const ws = { campaignStars: { "stage-1": 3, "stage-7": 2 } };
+  const s1 = getCampaignChartData(ws, 1200, 1);
+  const s2 = getCampaignChartData(ws, 2600, 2);
+  assert.equal(s1.nodes.length, 6);
+  assert.equal(s2.nodes.length, 6);
+  assert.equal(s2.nodes[0].name, "Raydium Reef");
+  assert.equal(s2.nodes[5].name, "Genesis Validator Throne");
+  assert.equal(s2.allTotalStars, 5);
+  assert.equal(s2.maxStars, 36);
+});
+
+test("v6 combo multiplier tiers scale from x1 to x5 and boost battle precision strikes", () => {
+  assert.equal(COMBO_TIERS.length, 4);
+  assert.equal(comboMultiplierFor(0).mult, 1);
+  assert.equal(comboMultiplierFor(2).mult, 2);
+  assert.equal(comboMultiplierFor(5).mult, 3);
+  assert.equal(comboMultiplierFor(10).mult, 5);
+  assert.ok(comboMultiplierFor(10).critMult > comboMultiplierFor(0).critMult);
+
+  const player = { address: "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9", label: "Player", metrics: computeMetrics({ sol: 76, recentTxCount: 36, successRate: 0.94 }) };
+  const boss = { address: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY", label: "Toly", metrics: computeMetrics({ sol: 1732, recentTxCount: 40, successRate: 0.98 }) };
+  const stBase = createBattleState(player, boss, { buildingsA: { cannon: 3, bastion: 2, harbor: 1, spire: 1, vault: 1 } });
+  const stCombo = createBattleState(player, boss, { buildingsA: { cannon: 3, bastion: 2, harbor: 1, spire: 1, vault: 1 } });
+  const ev1 = triggerPrecisionStrike(stBase, "A", "Reactor", 1);
+  const ev2 = triggerPrecisionStrike(stCombo, "A", "Reactor", comboMultiplierFor(10).critMult);
+  assert.ok(ev2.dmg > ev1.dmg, "x5 combo crit multiplier must deal more damage");
+});
+
+test("v6 rotating live missions track progress, claim rewards, and cycle in fresh missions", () => {
+  const ws = getWalletState(freshProgress(), "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9");
+  assert.equal(ws.missions.length, 3);
+  const first = ws.missions[0];
+  assert.equal(claimMissionReward(ws, first.id), null, "Cannot claim incomplete mission");
+  const done = recordMissionProgress(ws, first.type, first.target);
+  assert.equal(done.length, 1);
+  assert.equal(done[0].id, first.id);
+  const claimed = claimMissionReward(ws, first.id);
+  assert.ok(claimed && claimed.gold > 0 && claimed.xp > 0);
+  assert.equal(ws.missions.length, 3);
+  assert.ok(!ws.missions.some((m) => m.id === first.id), "Claimed mission must be replaced");
+});
+
+test("v6 endless survival mode scales enemy HP, power, and boss phases every 3rd wave", () => {
+  const w1 = createEndlessWaveStage(1);
+  const w3 = createEndlessWaveStage(3);
+  const w6 = createEndlessWaveStage(6);
+  assert.equal(w1.isEndless, true);
+  assert.equal(w1.isBoss, false);
+  assert.equal(w3.isBoss, true);
+  assert.equal(w3.phase2At, 0.5);
+  assert.ok(w3.bossProfile.hp > w1.bossProfile.hp);
+  assert.ok(w6.bossProfile.hp > w3.bossProfile.hp);
+  assert.ok(w6.rewardGold > w3.rewardGold);
+  assert.equal(isValidAddress(w6.address), true);
 });

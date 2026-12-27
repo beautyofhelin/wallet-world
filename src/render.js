@@ -248,6 +248,17 @@ export class WorldRenderer {
     this.droneTimer = 3.0;
     this.onDroneImpact = null;
     this.onWeakPointSpawn = null;
+    this.commanderLevel = 1;
+    this.levelUpFlash = 0;
+    this.chests = [];
+    this.chestTimer = 5.5;
+    this.leviathan = null;
+    this.leviathanTimer = 48;
+    this.onChestSpawn = null;
+    this.onLeviathanStart = null;
+    this.onLeviathanHit = null;
+    this.onLeviathanSlain = null;
+    this.onLeviathanEscape = null;
     this._initAmbient();
   }
 
@@ -332,6 +343,179 @@ export class WorldRenderer {
   setDefenseLevels(cannonLv, harborLv) {
     this.cannonLevel = Math.max(0, Number(cannonLv) || 0);
     this.harborLevel = Math.max(0, Number(harborLv) || 0);
+  }
+
+  setCommanderLevel(level) {
+    this.commanderLevel = Math.max(1, Math.min(20, Math.floor(Number(level) || 1)));
+  }
+
+  triggerLevelUpBurst(level, title = "") {
+    this.levelUpFlash = 1.6;
+    this.shake = Math.max(this.shake, 5.5);
+    const ox = this._lastOrigin.x;
+    const oy = this._lastOrigin.y - 26;
+    for (let i = 0; i < 34; i++) {
+      const ang = (Math.PI * 2 * i) / 34 + Math.random() * 0.12;
+      const spd = 65 + Math.random() * 145;
+      this.particles.push({
+        x: ox,
+        y: oy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        age: 0,
+        dur: 0.9 + Math.random() * 0.55,
+        r: 2.5 + Math.random() * 3.2,
+        color: i % 3 === 0 ? "#ffffff" : i % 2 === 0 ? "#ffe26a" : "#4ef3d0",
+      });
+    }
+    this.particles.push({
+      x: ox,
+      y: oy - 36,
+      vx: 0,
+      vy: -32,
+      age: 0,
+      dur: 1.8,
+      text: "★ LEVEL " + level + (title ? " · " + title : "") + " ★",
+      color: "#ffe875",
+    });
+  }
+
+  spawnTreasureChest(forceJackpot = false) {
+    if (!this.island || this.mode !== "island" || this.chests.length >= 2) return null;
+    const jackpot = forceJackpot || Math.random() < 0.22;
+    const startAngle = 0.25 + Math.random() * 2.55; // front/side open sea
+    const dist = (this.island.size / 2) + 2.2 + Math.random() * 1.4;
+    const chest = {
+      id: "chest-" + Math.round(this.time * 1000) + "-" + Math.floor(Math.random() * 999),
+      angle: startAngle,
+      dist,
+      speed: (Math.random() < 0.5 ? 1 : -1) * (0.12 + Math.random() * 0.08),
+      jackpot,
+      age: 0,
+      maxAge: 22,
+      screenX: -999,
+      screenY: -999,
+    };
+    this.chests.push(chest);
+    if (this.onChestSpawn) this.onChestSpawn(chest);
+    return chest;
+  }
+
+  collectChest(chest, label = "+85g +25 XP") {
+    const idx = this.chests.indexOf(chest);
+    if (idx >= 0) this.chests.splice(idx, 1);
+    const col = chest.jackpot ? "#4ef5c8" : "#ffe270";
+    this.spawnHarvestBurst(chest.screenX, chest.screenY, label, col);
+    if (chest.jackpot) {
+      this.shake = Math.max(this.shake, 5);
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.particles.push({
+          x: chest.screenX,
+          y: chest.screenY,
+          vx: Math.cos(a) * (70 + Math.random() * 80),
+          vy: Math.sin(a) * 60 - 55,
+          age: 0,
+          dur: 0.9,
+          r: 3,
+          color: "#ffe875",
+        });
+      }
+    }
+  }
+
+  spawnLeviathan(commanderLevel = this.commanderLevel) {
+    if (!this.island || this.mode !== "island" || this.leviathan) return null;
+    const lv = Math.max(1, Number(commanderLevel) || 1);
+    const maxHp = Math.round(240 + lv * 48);
+    // Surface dramatically in open right or left ocean beside the island, clear of front piers
+    const side = Math.random() < 0.5 ? 0.24 : 2.88;
+    const lev = {
+      angle: side,
+      dist: (this.island.size / 2) + 3.15,
+      hp: maxHp,
+      maxHp,
+      timeLeft: 20,
+      maxTime: 20,
+      hitFlash: 0,
+      emerge: 0,
+      screenX: this._lastOrigin.x + (side < 1.5 ? 160 : -160),
+      screenY: this._lastOrigin.y + 70,
+    };
+    this.leviathan = lev;
+    this.shake = Math.max(this.shake, 7);
+    if (this.onLeviathanStart) this.onLeviathanStart(lev);
+    return lev;
+  }
+
+  clickLeviathan(dmg = 34) {
+    if (!this.leviathan || this.leviathan.hp <= 0) return null;
+    return this._damageLeviathan(dmg, true);
+  }
+
+  _damageLeviathan(dmg, fromPlayer = false) {
+    const lev = this.leviathan;
+    if (!lev || lev.hp <= 0) return null;
+    const finalDmg = Math.max(8, Math.round(dmg));
+    lev.hp = Math.max(0, lev.hp - finalDmg);
+    lev.hitFlash = 0.22;
+    this.homeShots.push({
+      sx: this._lastOrigin.x + (Math.random() - 0.5) * 32,
+      sy: this._lastOrigin.y - 18,
+      ex: lev.screenX + (Math.random() - 0.5) * 18,
+      ey: lev.screenY - 10,
+      age: 0,
+      dur: 0.24,
+      color: fromPlayer ? "#ffe36e" : "#4ef3ff",
+      enemy: false,
+    });
+    if (fromPlayer) {
+      this.cannonRecoil = Math.max(this.cannonRecoil, 0.85);
+      this.shake = Math.max(this.shake, 3.2);
+    }
+    this.particles.push({
+      x: lev.screenX + (Math.random() - 0.5) * 26,
+      y: lev.screenY - 26,
+      vx: (Math.random() - 0.5) * 24,
+      vy: -42,
+      age: 0,
+      dur: 0.72,
+      text: "-" + finalDmg,
+      color: fromPlayer ? "#ffe875" : "#80f3ff",
+    });
+    for (let i = 0; i < 6; i++) {
+      this.particles.push({
+        x: lev.screenX,
+        y: lev.screenY - 6,
+        vx: (Math.random() - 0.5) * 110,
+        vy: -35 - Math.random() * 65,
+        age: 0,
+        dur: 0.45,
+        r: 2.4,
+        color: i % 2 === 0 ? "#4ef5d6" : "#ff6b8b",
+      });
+    }
+    if (this.onLeviathanHit) this.onLeviathanHit(lev, finalDmg, fromPlayer);
+    if (lev.hp <= 0) {
+      this.leviathan = null;
+      this.leviathanTimer = 50 + Math.random() * 14;
+      this.shake = Math.max(this.shake, 9.5);
+      for (let i = 0; i < 30; i++) {
+        const a = (Math.PI * 2 * i) / 30;
+        this.particles.push({
+          x: lev.screenX,
+          y: lev.screenY - 8,
+          vx: Math.cos(a) * (70 + Math.random() * 120),
+          vy: Math.sin(a) * 80 - 50,
+          age: 0,
+          dur: 0.95,
+          r: 3.4,
+          color: i % 3 === 0 ? "#ffe36e" : i % 2 === 0 ? "#4ef5d6" : "#ff6b8b",
+        });
+      }
+      if (this.onLeviathanSlain) this.onLeviathanSlain(lev);
+    }
+    return { dmg: finalDmg, slain: lev.hp <= 0, lev };
   }
 
   setFleetLevels(fleet) {
@@ -698,6 +882,16 @@ export class WorldRenderer {
       return null;
     }
 
+    if (this.leviathan && this.leviathan.hp > 0) {
+      if (Math.hypot(x - this.leviathan.screenX, y - this.leviathan.screenY) <= 56) {
+        return { kind: "leviathan", leviathan: this.leviathan, x: this.leviathan.screenX, y: this.leviathan.screenY };
+      }
+    }
+    for (const c of this.chests) {
+      if (Math.hypot(x - c.screenX, y - c.screenY) <= 32) {
+        return { kind: "chest", chest: c, x: c.screenX, y: c.screenY };
+      }
+    }
     for (const r of this.raiders) {
       if (r.hp <= 0) continue;
       if (Math.hypot(x - r.screenX, y - r.screenY) <= 36) {
@@ -837,7 +1031,40 @@ export class WorldRenderer {
       this.buildAnims[k] += safeDt;
       if (this.buildAnims[k] > 1.2) delete this.buildAnims[k];
     }
+    if (this.levelUpFlash > 0) this.levelUpFlash = Math.max(0, this.levelUpFlash - safeDt);
     if (this.mode === "island" && this.island) {
+      // Floating Golden Treasure Chests
+      this.chestTimer -= safeDt;
+      if (this.chestTimer <= 0) {
+        this.spawnTreasureChest();
+        this.chestTimer = 18 + Math.random() * 9;
+      }
+      for (let i = this.chests.length - 1; i >= 0; i--) {
+        const c = this.chests[i];
+        c.age += safeDt;
+        c.angle += c.speed * safeDt;
+        if (c.age >= c.maxAge) this.chests.splice(i, 1);
+      }
+
+      // Timed Abyssal Sea Leviathan Boss Event
+      if (this.leviathan) {
+        const lev = this.leviathan;
+        lev.emerge = Math.min(1, lev.emerge + safeDt * 2.4);
+        if (lev.hitFlash > 0) lev.hitFlash = Math.max(0, lev.hitFlash - safeDt);
+        lev.angle += Math.sin(this.time * 0.7) * 0.04 * safeDt;
+        lev.timeLeft = Math.max(0, lev.timeLeft - safeDt);
+        if (lev.timeLeft <= 0 && lev.hp > 0) {
+          const escaped = this.leviathan;
+          this.leviathan = null;
+          this.leviathanTimer = 46 + Math.random() * 14;
+          if (this.onLeviathanEscape) this.onLeviathanEscape(escaped);
+        }
+      } else {
+        this.leviathanTimer -= safeDt;
+        if (this.leviathanTimer <= 0) {
+          this.spawnLeviathan(this.commanderLevel);
+        }
+      }
       this.raiderTimer -= safeDt;
       if (this.raiderTimer <= 0) {
         this.spawnRaider();
@@ -870,18 +1097,39 @@ export class WorldRenderer {
           }
         }
       }
-      if (this.cannonLevel > 0 && this.raiders.length > 0 && this.cannonCooldown <= 0) {
-        const target = this.raiders[0];
-        if (target && target.dist < 7.8) {
-          this.cannonCooldown = Math.max(0.65, 1.85 - this.cannonLevel * 0.22);
-          this._damageRaider(target, 16 + this.cannonLevel * 10, false);
+      if (this.cannonLevel > 0 && this.cannonCooldown <= 0) {
+        if (this.leviathan && this.leviathan.hp > 0) {
+          this.cannonCooldown = Math.max(0.65, 1.75 - this.cannonLevel * 0.2);
+          this._damageLeviathan(14 + this.cannonLevel * 10, false);
+        } else if (this.raiders.length > 0) {
+          const target = this.raiders[0];
+          if (target && target.dist < 7.8) {
+            this.cannonCooldown = Math.max(0.65, 1.85 - this.cannonLevel * 0.22);
+            this._damageRaider(target, 16 + this.cannonLevel * 10, false);
+          }
         }
       }
       // Patrolling 3D Naval Fleet warships orbit island & engage raiders automatically!
       for (const ship of this.fleetShips) {
         ship.angle += ship.speed * safeDt;
         if (ship.fireCooldown > 0) ship.fireCooldown -= safeDt;
-        if (this.raiders.length > 0 && ship.fireCooldown <= 0) {
+        if (this.leviathan && this.leviathan.hp > 0 && ship.fireCooldown <= 0) {
+          const cd = ship.type === "gunboat" ? 1.15 : ship.type === "destroyer" ? 1.55 : 2.05;
+          const dmg = ship.type === "gunboat" ? 12 + ship.level * 5 : ship.type === "destroyer" ? 22 + ship.level * 9 : 36 + ship.level * 14;
+          const shotCol = ship.type === "dreadnought" ? "#c084fc" : ship.type === "destroyer" ? "#ffd85e" : "#56f0ff";
+          ship.fireCooldown = Math.max(0.55, cd - ship.level * 0.09);
+          this.homeShots.push({
+            sx: ship.screenX || this._lastOrigin.x,
+            sy: (ship.screenY || this._lastOrigin.y) - 8,
+            ex: this.leviathan.screenX,
+            ey: this.leviathan.screenY - 10,
+            age: 0,
+            dur: ship.type === "dreadnought" ? 0.34 : 0.25,
+            color: shotCol,
+            enemy: false,
+          });
+          this._damageLeviathan(dmg, false);
+        } else if (this.raiders.length > 0 && ship.fireCooldown <= 0) {
           const target = this.raiders[0];
           if (target && target.dist < 8.4) {
             const cd = ship.type === "gunboat" ? 1.15 : ship.type === "destroyer" ? 1.55 : 2.05;
@@ -1366,10 +1614,11 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Back boats, warships & raiders (behind island)
+    // Back boats, warships, chests & raiders (behind island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, false);
     this._drawFleetShips(ctx, island.size, originX, originY, tw, th, false);
     if (opts.interactive) {
+      this._drawChests(ctx, island.size, originX, originY, tw, th, false);
       this._drawRaiders(ctx, island.size, originX, originY, tw, th, false);
     }
 
@@ -1381,12 +1630,24 @@ export class WorldRenderer {
       hoverId: this.hoverId,
     });
 
-    // Front boats, warships & raiders (in front of island)
+    // Front boats, warships, chests, Leviathan & raiders (in front of island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, true);
     this._drawFleetShips(ctx, island.size, originX, originY, tw, th, true);
     if (opts.interactive) {
+      this._drawChests(ctx, island.size, originX, originY, tw, th, true);
+      this._drawLeviathan(ctx, island.size, originX, originY, tw, th);
       this._drawRaiders(ctx, island.size, originX, originY, tw, th, true);
       this._drawHomeShots(ctx);
+      if (this.levelUpFlash > 0) {
+        const p = 1 - this.levelUpFlash / 1.6;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 226, 102," + ((1 - p) * 0.85).toFixed(2) + ")";
+        ctx.lineWidth = 4 * (1 - p * 0.6);
+        ctx.beginPath();
+        ctx.ellipse(originX, originY - 12, tw * (1.2 + p * 4.2), th * (1.2 + p * 4.2), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
@@ -2683,6 +2944,190 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  _drawChests(ctx, size, originX, originY, tw, th, frontLayer = true) {
+    if (!this.chests.length) return;
+    const horizonY = this._horizonY ?? 0;
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
+    for (const c of this.chests) {
+      const gx = (size - 1) / 2 + Math.cos(c.angle) * c.dist;
+      const gy = (size - 1) / 2 + Math.sin(c.angle) * (c.dist * 0.85);
+      const p = this._project(gx, gy, size, originX, originY, tw, th);
+      const isFront = p.y >= originY;
+      if (isFront !== frontLayer) continue;
+      const clamped = clampWaterPosition(p.y, originY, horizonY, 34);
+      const bob = Math.sin(this.time * 4.2 + c.angle * 3) * 2.4 * clamped.depthScale;
+      const cx = p.x;
+      const cy = Math.max(horizonY + 30, clamped.y + bob);
+      c.screenX = cx;
+      c.screenY = cy;
+
+      const s = clamped.depthScale;
+      const pulse = 0.55 + 0.45 * Math.sin(this.time * 6.5);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+
+      // Shimmering water halo & pulsing tap ring
+      ctx.strokeStyle = c.jackpot
+        ? "rgba(78, 245, 200," + (0.85 * pulse).toFixed(2) + ")"
+        : "rgba(255, 218, 92," + (0.82 * pulse).toFixed(2) + ")";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 18 + pulse * 4, 8 + pulse * 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Chest shadow in water
+      ctx.fillStyle = "rgba(6, 18, 36, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Chest body (wood + gold bands)
+      ctx.fillStyle = c.jackpot ? "#1d5c54" : "#7c4518";
+      ctx.fillRect(-10, -6, 20, 11);
+      ctx.fillStyle = c.jackpot ? "#2b8a78" : "#a85d22";
+      ctx.beginPath();
+      ctx.moveTo(-11, -6);
+      ctx.lineTo(11, -6);
+      ctx.lineTo(9, -12);
+      ctx.lineTo(-9, -12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gold trim & clasp
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(-10, -7, 20, 2.4);
+      ctx.fillRect(-2.5, -8, 5, 5.5);
+      ctx.fillStyle = "#fff6cc";
+      ctx.fillRect(-1.2, -6.5, 2.4, 2.4);
+
+      // Floating sparkle tag
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = c.jackpot ? "#6fffe0" : "#ffe680";
+      ctx.fillText(c.jackpot ? "★ JACKPOT" : "TREASURE", 0, -16);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawLeviathan(ctx, size, originX, originY, tw, th) {
+    const lev = this.leviathan;
+    if (!lev || lev.hp <= 0) return;
+    const horizonY = this._horizonY ?? 0;
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
+    const gx = (size - 1) / 2 + Math.cos(lev.angle) * lev.dist;
+    const gy = (size - 1) / 2 + Math.sin(lev.angle) * (lev.dist * 0.85);
+    const p = this._project(gx, gy, size, originX, originY, tw, th);
+    const clamped = clampWaterPosition(p.y, originY, horizonY, 54);
+    const lx = p.x;
+    const ly = Math.max(horizonY + 52, clamped.y + Math.sin(this.time * 2.8) * 3);
+    lev.screenX = lx;
+    lev.screenY = ly;
+
+    const sc = clamped.depthScale * (0.65 + 0.35 * lev.emerge);
+    const flash = lev.hitFlash > 0;
+    const pulse = 0.55 + 0.45 * Math.sin(this.time * 5.2);
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.scale(sc, sc);
+
+    // Abyssal whirlpool & bioluminescent foam ring
+    ctx.fillStyle = "rgba(8, 22, 42, 0.58)";
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 46, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(72, 245, 220," + (0.68 * pulse).toFixed(2) + ")";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 42 + pulse * 5, 15 + pulse * 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 6 Animated Undulating Kraken Tentacles
+    for (let i = 0; i < 6; i++) {
+      const side = i < 3 ? -1 : 1;
+      const idx = i % 3;
+      const baseX = side * (16 + idx * 10);
+      const baseY = 6 + idx * 2;
+      const sway = Math.sin(this.time * 4.4 + i * 1.15) * 9;
+      const tipX = baseX + side * (12 + idx * 4) + sway;
+      const tipY = -18 - (2 - idx) * 6 + Math.cos(this.time * 3.8 + i) * 5;
+      ctx.strokeStyle = flash ? "#fff1b8" : (i % 2 === 0 ? "#1b5968" : "#253b6e");
+      ctx.lineWidth = 6.5 - idx * 0.9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.quadraticCurveTo(baseX + side * 6 + sway * 0.5, -6, tipX, tipY);
+      ctx.stroke();
+      // Bioluminescent sucker glow
+      ctx.fillStyle = "#56ffe3";
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Armored Leviathan Head / Crown
+    const bodyGrad = ctx.createLinearGradient(0, -34, 0, 14);
+    bodyGrad.addColorStop(0, flash ? "#fff3c4" : "#226c7c");
+    bodyGrad.addColorStop(0.55, flash ? "#ffd166" : "#163659");
+    bodyGrad.addColorStop(1, "#0d1f3a");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-22, 10);
+    ctx.quadraticCurveTo(-26, -16, 0, -34);
+    ctx.quadraticCurveTo(26, -16, 22, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing dorsal crest spikes
+    ctx.fillStyle = flash ? "#ffffff" : "#56ffe3";
+    ctx.beginPath();
+    ctx.moveTo(-4, -32); ctx.lineTo(0, -43); ctx.lineTo(4, -32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fierce glowing eyes
+    ctx.fillStyle = "#ff4d79";
+    ctx.beginPath();
+    ctx.ellipse(-8, -11, 4.2, 2.4, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(8, -11, 4.2, 2.4, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff5b8";
+    ctx.beginPath();
+    ctx.arc(-8, -11, 1.4, 0, Math.PI * 2);
+    ctx.arc(8, -11, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Live HP Bar & Countdown Pill (below monster so it stays well below horizon!)
+    const hpPct = Math.max(0, Math.min(1, lev.hp / lev.maxHp));
+    ctx.fillStyle = "rgba(8, 16, 32, 0.88)";
+    ctx.fillRect(-38, 18, 76, 8);
+    ctx.fillStyle = hpPct > 0.45 ? "#4ef5d6" : "#ff4d79";
+    ctx.fillRect(-37, 19, 74 * hpPct, 6);
+    ctx.strokeStyle = "rgba(255, 224, 102, 0.7)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-38, 18, 76, 8);
+
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe680";
+    ctx.fillText("🐉 LEVIATHAN · " + Math.ceil(lev.timeLeft) + "s", 0, 38);
+
+    ctx.restore();
+    ctx.restore();
+  }
+
   _drawRaiders(ctx, size, originX, originY, tw, th, frontLayer = true) {
     const horizonY = this._horizonY ?? 0;
     ctx.save();
@@ -2765,6 +3210,19 @@ export class WorldRenderer {
     ctx.scale(dir * scale, scale);
     const bob = Math.sin(this.time * 3.4 + (shipType === "destroyer" ? 1.5 : shipType === "dreadnought" ? 3 : 0)) * 1.8;
     ctx.translate(0, bob);
+
+    // Commander Milestone Aura & Trim (Lv 5 Bronze-Gold, Lv 10 Royal Gold, Lv 15+ Mythic Solar)
+    const fTier = this.commanderLevel >= 15 ? 3 : this.commanderLevel >= 10 ? 2 : this.commanderLevel >= 5 ? 1 : 0;
+    if (fTier > 0) {
+      const auraPulse = 0.65 + 0.35 * Math.sin(this.time * 4.5);
+      const auraCol = fTier === 3 ? "rgba(255, 214, 72," : fTier === 2 ? "rgba(255, 224, 118," : "rgba(240, 178, 92,";
+      const rx = shipType === "dreadnought" ? 36 : shipType === "destroyer" ? 28 : 20;
+      ctx.strokeStyle = auraCol + ((0.22 + fTier * 0.12) * auraPulse).toFixed(2) + ")";
+      ctx.lineWidth = fTier >= 2 ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, rx, rx * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Animated ocean V-wake behind stern
     const wakePulse = 0.72 + 0.28 * Math.sin(this.time * 6);
