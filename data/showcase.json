@@ -1,0 +1,2054 @@
+{
+  "source": "https://solana-rpc.publicnode.com",
+  "note": "Cached mainnet snapshots used as fallback when public RPC is busy. Each entry stores the slot and UTC time it was read.",
+  "cities": [
+    {
+      "id": "helin",
+      "label": "Helin's Harbor",
+      "sub": "beautyofhelin",
+      "address": "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9",
+      "identity": "Helen's own public Solana wallet. Solscan shows the label \"beautyofhelin\" on Pump.fun for this address.",
+      "slot": 486552505,
+      "fetchedAt": "2026-12-27T09:48:40Z",
+      "lamports": 81944147769,
+      "account": {
+        "exists": true,
+        "owner": "11111111111111111111111111111111",
+        "executable": false,
+        "space": 0
+      },
+      "signatures": [
+        {
+          "slot": 486367527,
+          "blockTime": 1798324974,
+          "err": 0
+        },
+        {
+          "slot": 486367124,
+          "blockTime": 1798324888,
+          "err": 0
+        },
+        {
+          "slot": 486367115,
+          "blockTime": 1798324887,
+          "err": 1
+        },
+        {
+          "slot": 486366771,
+          "blockTime": 1798324812,
+          "err": 0
+        },
+        {
+          "slot": 486358051,
+          "blockTime": 1798322920,
+          "err": 1
+        },
+        {
+          "slot": 486357966,
+          "blockTime": 1798322901,
+          "err": 0
+        },
+        {
+          "slot": 486339024,
+          "blockTime": 1798318803,
+          "err": 0
+        },
+        {
+          "slot": 486338985,
+          "blockTime": 1798318795,
+          "err": 0
+        },
+        {
+          "slot": 486338558,
+          "blockTime": 1798318703,
+          "err": 0
+        },
+        {
+          "slot": 486336800,
+          "blockTime": 1798318321,
+          "err": 0
+        },
+        {
+          "slot": 486336563,
+          "blockTime": 1798318271,
+          "err": 0
+        },
+        {
+          "slot": 486297645,
+          "blockTime": 1798309851,
+          "err": 0
+        },
+        {
+          "slot": 486297645,
+          "blockTime": 1798309851,
+          "err": 0
+        },
+        {
+          "slot": 486297645,
+          "blockTime": 1798309851,
+          "err": 0
+        },
+        {
+          "slot": 486297603,
+          "blockTime": 1798309842,
+          "err": 0
+        },
+        {
+          "slot": 486296038,
+          "blockTime": 1798309500,
+          "err": 0
+        },
+        {
+          "slot": 486295976,
+          "blockTime": 1798309487,
+          "err": 0
+        },
+        {
+          "slot": 486295970,
+          "blockTime": 1798309486,
+          "err": 0
+        },
+        {
+          "slot": 486288831,
+          "blockTime": 1798307942,
+          "err": 0
+        },
+        {
+          "slot": 486288614,
+          "blockTime": 1798307895,
+          "err": 0
+        },
+        {
+          "slot": 486281184,
+          "blockTime": 1798306292,
+          "err": 0
+        },
+        {
+          "slot": 486280557,
+          "blockTime": 1798306157,
+          "err": 0
+        },
+        {
+          "slot": 486280526,
+          "blockTime": 1798306150,
+          "err": 0
+        },
+        {
+          "slot": 486280188,
+          "blockTime": 1798306076,
+          "err": 0
+        },
+        {
+          "slot": 486280156,
+          "blockTime": 1798306069,
+          "err": 0
+        },
+        {
+          "slot": 486279885,
+          "blockTime": 1798306011,
+          "err": 0
+        },
+        {
+          "slot": 486277175,
+          "blockTime": 1798305419,
+          "err": 0
+        },
+        {
+          "slot": 486276359,
+          "blockTime": 1798305241,
+          "err": 0
+        },
+        {
+          "slot": 486275530,
+          "blockTime": 1798305061,
+          "err": 0
+        },
+        {
+          "slot": 486275455,
+          "blockTime": 1798305045,
+          "err": 0
+        },
+        {
+          "slot": 486273103,
+          "blockTime": 1798304536,
+          "err": 0
+        },
+        {
+          "slot": 486255869,
+          "blockTime": 1798300812,
+          "err": 0
+        },
+        {
+          "slot": 486254119,
+          "blockTime": 1798300433,
+          "err": 0
+        },
+        {
+          "slot": 486253844,
+          "blockTime": 1798300373,
+          "err": 0
+        },
+        {
+          "slot": 486249139,
+          "blockTime": 1798299355,
+          "err": 0
+        },
+        {
+          "slot": 486249082,
+          "blockTime": 1798299342,
+          "err": 0
+        },
+        {
+          "slot": 486248603,
+          "blockTime": 1798299239,
+          "err": 0
+        },
+        {
+          "slot": 486247868,
+          "blockTime": 1798299079,
+          "err": 0
+        },
+        {
+          "slot": 486246943,
+          "blockTime": 1798298878,
+          "err": 0
+        },
+        {
+          "slot": 486246855,
+          "blockTime": 1798298859,
+          "err": 0
+        },
+        {
+          "slot": 486246427,
+          "blockTime": 1798298766,
+          "err": 0
+        },
+        {
+          "slot": 486244321,
+          "blockTime": 1798298311,
+          "err": 0
+        },
+        {
+          "slot": 486244257,
+          "blockTime": 1798298296,
+          "err": 0
+        },
+        {
+          "slot": 486240800,
+          "blockTime": 1798297549,
+          "err": 0
+        },
+        {
+          "slot": 486239967,
+          "blockTime": 1798297369,
+          "err": 0
+        },
+        {
+          "slot": 486239850,
+          "blockTime": 1798297344,
+          "err": 0
+        },
+        {
+          "slot": 486236180,
+          "blockTime": 1798296552,
+          "err": 0
+        },
+        {
+          "slot": 486232822,
+          "blockTime": 1798295832,
+          "err": 0
+        },
+        {
+          "slot": 486227296,
+          "blockTime": 1798294639,
+          "err": 0
+        },
+        {
+          "slot": 486223534,
+          "blockTime": 1798293825,
+          "err": 0
+        },
+        {
+          "slot": 486220948,
+          "blockTime": 1798293266,
+          "err": 0
+        },
+        {
+          "slot": 486218771,
+          "blockTime": 1798292800,
+          "err": 0
+        },
+        {
+          "slot": 486216753,
+          "blockTime": 1798292364,
+          "err": 0
+        },
+        {
+          "slot": 486215027,
+          "blockTime": 1798291992,
+          "err": 0
+        },
+        {
+          "slot": 486211705,
+          "blockTime": 1798291280,
+          "err": 0
+        },
+        {
+          "slot": 486210888,
+          "blockTime": 1798291104,
+          "err": 0
+        },
+        {
+          "slot": 486210700,
+          "blockTime": 1798291064,
+          "err": 0
+        },
+        {
+          "slot": 486207795,
+          "blockTime": 1798290437,
+          "err": 0
+        },
+        {
+          "slot": 486206895,
+          "blockTime": 1798290243,
+          "err": 0
+        },
+        {
+          "slot": 486205390,
+          "blockTime": 1798289919,
+          "err": 0
+        },
+        {
+          "slot": 486205114,
+          "blockTime": 1798289860,
+          "err": 0
+        },
+        {
+          "slot": 486203971,
+          "blockTime": 1798289614,
+          "err": 0
+        },
+        {
+          "slot": 486202785,
+          "blockTime": 1798289360,
+          "err": 0
+        },
+        {
+          "slot": 486197443,
+          "blockTime": 1798288202,
+          "err": 0
+        },
+        {
+          "slot": 486196860,
+          "blockTime": 1798288074,
+          "err": 0
+        },
+        {
+          "slot": 486196832,
+          "blockTime": 1798288067,
+          "err": 0
+        },
+        {
+          "slot": 486196577,
+          "blockTime": 1798288013,
+          "err": 0
+        },
+        {
+          "slot": 486196557,
+          "blockTime": 1798288008,
+          "err": 0
+        },
+        {
+          "slot": 486196361,
+          "blockTime": 1798287966,
+          "err": 0
+        },
+        {
+          "slot": 486196301,
+          "blockTime": 1798287953,
+          "err": 0
+        },
+        {
+          "slot": 486196014,
+          "blockTime": 1798287892,
+          "err": 0
+        },
+        {
+          "slot": 486195986,
+          "blockTime": 1798287885,
+          "err": 0
+        },
+        {
+          "slot": 486195746,
+          "blockTime": 1798287834,
+          "err": 0
+        },
+        {
+          "slot": 486194785,
+          "blockTime": 1798287628,
+          "err": 0
+        },
+        {
+          "slot": 486194333,
+          "blockTime": 1798287530,
+          "err": 0
+        },
+        {
+          "slot": 486193296,
+          "blockTime": 1798287308,
+          "err": 0
+        },
+        {
+          "slot": 486193114,
+          "blockTime": 1798287266,
+          "err": 0
+        },
+        {
+          "slot": 486190948,
+          "blockTime": 1798286798,
+          "err": 0
+        },
+        {
+          "slot": 486185455,
+          "blockTime": 1798285611,
+          "err": 0
+        },
+        {
+          "slot": 486182339,
+          "blockTime": 1798284936,
+          "err": 0
+        },
+        {
+          "slot": 486180405,
+          "blockTime": 1798284520,
+          "err": 0
+        },
+        {
+          "slot": 486174681,
+          "blockTime": 1798283288,
+          "err": 0
+        }
+      ]
+    },
+    {
+      "id": "toly",
+      "label": "toly.sol",
+      "sub": "SNS domain owner",
+      "address": "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
+      "identity": "The address that the toly.sol SNS domain resolves to, read from the SNS name registry on mainnet (not tokenized, no SOL record).",
+      "slot": 486552508,
+      "fetchedAt": "2026-12-27T09:48:41Z",
+      "lamports": 1732573524811,
+      "account": {
+        "exists": true,
+        "owner": "11111111111111111111111111111111",
+        "executable": false,
+        "space": 0
+      },
+      "signatures": [
+        {
+          "slot": 486385052,
+          "blockTime": 1798328754,
+          "err": 0
+        }
+      ]
+    },
+    {
+      "id": "wsol",
+      "label": "Wrapped SOL Mint",
+      "sub": "SPL token mint",
+      "address": "So11111111111111111111111111111111111111112",
+      "identity": "The wrapped SOL mint account. Solscan labels it SOL.",
+      "slot": 486552513,
+      "fetchedAt": "2026-12-27T09:48:42Z",
+      "lamports": 1948774586418,
+      "account": {
+        "exists": true,
+        "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "executable": false,
+        "space": 82
+      },
+      "signatures": [
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        }
+      ]
+    },
+    {
+      "id": "jupiter",
+      "label": "Jupiter Aggregator v6",
+      "sub": "Program",
+      "address": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      "identity": "The Jupiter Aggregator v6 program. Solscan labels it Jupiter Aggregator v6.",
+      "slot": 486552516,
+      "fetchedAt": "2026-12-27T09:48:42Z",
+      "lamports": 7047267256,
+      "account": {
+        "exists": true,
+        "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+        "executable": true,
+        "space": 36
+      },
+      "signatures": [
+        {
+          "slot": 486552517,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552517,
+          "blockTime": 1798364922,
+          "err": 1
+        },
+        {
+          "slot": 486552516,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552515,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552515,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552515,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552514,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552514,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552513,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552512,
+          "blockTime": 1798364921,
+          "err": 1
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552511,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552510,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552510,
+          "blockTime": 1798364921,
+          "err": 0
+        },
+        {
+          "slot": 486552509,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552509,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552509,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552508,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552508,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 1
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552507,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552506,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552506,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552506,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552506,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552506,
+          "blockTime": 1798364920,
+          "err": 0
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552505,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552504,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 1
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552503,
+          "blockTime": 1798364919,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 1
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 1
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 1
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 1
+        },
+        {
+          "slot": 486552502,
+          "blockTime": 1798364918,
+          "err": 1
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552501,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552500,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552499,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552499,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552499,
+          "blockTime": 1798364918,
+          "err": 0
+        },
+        {
+          "slot": 486552497,
+          "blockTime": 1798364917,
+          "err": 0
+        },
+        {
+          "slot": 486552497,
+          "blockTime": 1798364917,
+          "err": 0
+        },
+        {
+          "slot": 486552497,
+          "blockTime": 1798364917,
+          "err": 0
+        },
+        {
+          "slot": 486552497,
+          "blockTime": 1798364917,
+          "err": 0
+        }
+      ]
+    },
+    {
+      "id": "pumpfun",
+      "label": "Pump.fun Program",
+      "sub": "Program",
+      "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+      "identity": "The Pump.fun program. Solscan labels it Pump.fun.",
+      "slot": 486552520,
+      "fetchedAt": "2026-12-27T09:48:43Z",
+      "lamports": 10013759947,
+      "account": {
+        "exists": true,
+        "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+        "executable": true,
+        "space": 36
+      },
+      "signatures": [
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 1
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552520,
+          "blockTime": 1798364923,
+          "err": 0
+        },
+        {
+          "slot": 486552519,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552519,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552519,
+          "blockTime": 1798364922,
+          "err": 0
+        },
+        {
+          "slot": 486552519,
+          "blockTime": 1798364922,
+          "err": 1
+        }
+      ]
+    },
+    {
+      "id": "percolator",
+      "label": "Percolator Vault",
+      "sub": "Round 17 USDC vault",
+      "address": "5fiD8HZDYPCJAzj3uZ4Hqnt4GDV2fGYn4m52GQCj23zz",
+      "identity": "The USDC vault account listed in Toly's percolator-cli round 17 file (mainnet-r17.json).",
+      "slot": 486552524,
+      "fetchedAt": "2026-12-27T09:48:44Z",
+      "lamports": 754475,
+      "account": {
+        "exists": true,
+        "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "executable": false,
+        "space": 165
+      },
+      "signatures": [
+        {
+          "slot": 486479933,
+          "blockTime": 1798349244,
+          "err": 0
+        },
+        {
+          "slot": 486476418,
+          "blockTime": 1798348482,
+          "err": 0
+        },
+        {
+          "slot": 486474539,
+          "blockTime": 1798348078,
+          "err": 0
+        },
+        {
+          "slot": 486473241,
+          "blockTime": 1798347797,
+          "err": 0
+        },
+        {
+          "slot": 486473013,
+          "blockTime": 1798347748,
+          "err": 0
+        }
+      ]
+    }
+  ]
+}

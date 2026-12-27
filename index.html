@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet World — Solana Island City Game</title>
+  <meta name="description" content="Paste any public Solana address and watch it turn into a living isometric island city built from real mainnet data. Visit famous cities and battle them.">
+  <meta property="og:title" content="Wallet World — Solana Island City Game">
+  <meta property="og:description" content="Any public Solana address becomes a living island city. Explore famous cities and start a City vs City battle.">
+  <meta property="og:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Wallet World home">
+      <img src="favicon.svg" alt="" width="34" height="34">
+      <span><strong>Wallet World</strong><small>Solana island cities</small></span>
+    </a>
+    <nav class="tabs" aria-label="Game modes">
+      <button class="tab active" data-mode="island" id="tab-island">My Island</button>
+      <button class="tab" data-mode="explore" id="tab-explore">Explore Cities</button>
+      <button class="tab" data-mode="battle" id="tab-battle">Battle Arena</button>
+    </nav>
+    <div class="top-actions">
+      <span class="xp-pill" id="xp-pill" title="Island XP">0 XP</span>
+      <button class="btn ghost" id="sound-btn" aria-pressed="false">Sound: Off</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-wrap" aria-label="Island view">
+      <div class="stage" id="stage">
+        <canvas id="world" aria-label="Isometric island"></canvas>
+        <div class="banner" id="banner" hidden></div>
+        <div class="stage-title" id="stage-title">
+          <span class="tier-chip" id="stage-tier">—</span>
+          <strong id="stage-name">Loading…</strong>
+          <span class="mono" id="stage-addr"></span>
+        </div>
+        <div class="inspector" id="inspector" hidden>
+          <button class="close" id="inspector-close" aria-label="Close">×</button>
+          <span class="stat-tag" id="inspector-stat"></span>
+          <strong id="inspector-name"></strong>
+          <p id="inspector-text"></p>
+        </div>
+        <div class="battle-hud" id="battle-hud" hidden>
+          <div class="fighter left">
+            <div class="fname" id="bh-name-a"></div>
+            <div class="hpbar"><div class="hpfill" id="bh-hp-a"></div></div>
+            <div class="hptext" id="bh-hptext-a"></div>
+          </div>
+          <div class="vs">VS</div>
+          <div class="fighter right">
+            <div class="fname" id="bh-name-b"></div>
+            <div class="hpbar"><div class="hpfill" id="bh-hp-b"></div></div>
+            <div class="hptext" id="bh-hptext-b"></div>
+          </div>
+        </div>
+        <div class="victory" id="victory" hidden>
+          <div class="victory-card">
+            <span class="victory-kicker">Battle over</span>
+            <strong id="victory-title"></strong>
+            <p id="victory-sub"></p>
+            <div class="row">
+              <button class="btn primary" id="victory-card-btn">Download Battle Card</button>
+              <button class="btn" id="victory-rematch">Rematch</button>
+              <button class="btn ghost" id="victory-close">Close</button>
+            </div>
+          </div>
+        </div>
+        <div class="loading" id="loading" hidden><span class="spinner"></span><span id="loading-text">Reading Solana mainnet…</span></div>
+      </div>
+
+      <div class="controls" id="island-controls">
+        <div class="ctl-group">
+          <button class="btn" id="rot-left" title="Rotate left (Q)">⟲ Rotate</button>
+          <button class="btn" id="rot-right" title="Rotate right (E)">Rotate ⟳</button>
+          <button class="btn" id="zoom-out" title="Zoom out (-)" aria-label="Zoom out">−</button>
+          <button class="btn" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        </div>
+        <div class="ctl-group themes" id="themes" aria-label="Themes"></div>
+        <div class="ctl-group">
+          <button class="btn" id="postcard-btn">Download Island Postcard</button>
+          <button class="btn" id="share-btn">Copy Share Link</button>
+        </div>
+      </div>
+      <p class="hint" id="hint">Tip: click any building to see which on-chain stat built it. Catch glowing supply boats and golden buoys for +15 XP.</p>
+    </section>
+
+    <aside class="panel" id="panel">
+      <section class="card" id="search-card">
+        <h2 id="search-title">Find an island</h2>
+        <form id="search-form" autocomplete="off">
+          <label class="sr" for="addr-input">Public Solana address</label>
+          <div class="input-row">
+            <input id="addr-input" type="text" spellcheck="false" placeholder="Paste a public Solana address">
+            <button class="btn primary" type="submit">Build</button>
+          </div>
+          <p class="fine" id="search-msg">Read-only. Only public addresses — never a seed phrase or private key.</p>
+        </form>
+        <div class="famous" id="famous" aria-label="Famous cities"></div>
+      </section>
+
+      <section class="card" id="stats-card">
+        <div class="card-head">
+          <h2>City stats</h2>
+          <span class="source" id="source-pill">—</span>
+        </div>
+        <div class="tier-box">
+          <div class="tier-line"><span id="tier-name">—</span><span class="muted" id="tier-level"></span></div>
+          <div class="bar"><div class="bar-fill tier" id="tier-fill"></div></div>
+          <p class="fine" id="tier-next"></p>
+        </div>
+        <dl class="stats" id="stats-list"></dl>
+        <div class="bars" id="profile-bars"></div>
+        <p class="fine" id="identity-note"></p>
+      </section>
+
+      <section class="card" id="goals-card">
+        <div class="card-head">
+          <h2>Goals &amp; badges</h2>
+          <span class="muted" id="badge-count">0 / 8</span>
+        </div>
+        <div class="xp-box">
+          <div class="tier-line"><span id="xp-text">0 XP</span><span class="muted" id="xp-next"></span></div>
+          <div class="bar"><div class="bar-fill xp" id="xp-fill"></div></div>
+        </div>
+        <ul class="badges" id="badge-list"></ul>
+      </section>
+
+      <section class="card battle-setup" id="battle-card" hidden>
+        <h2>City vs City</h2>
+        <p class="fine">Pick two public addresses. Combat stats come straight from real mainnet data.</p>
+        <label for="battle-a">City A</label>
+        <input id="battle-a" type="text" spellcheck="false" placeholder="Public address">
+        <div class="famous small" id="famous-a"></div>
+        <label for="battle-b">City B</label>
+        <input id="battle-b" type="text" spellcheck="false" placeholder="Public address">
+        <div class="famous small" id="famous-b"></div>
+        <div class="row">
+          <button class="btn primary" id="battle-start">Start Battle</button>
+          <button class="btn" id="battle-speed">Speed: 1x</button>
+          <button class="btn" id="battle-rematch">Rematch</button>
+        </div>
+        <p class="fine" id="battle-msg"></p>
+        <div class="combat" id="combat-stats" hidden></div>
+        <details class="explain">
+          <summary>How combat stats are calculated</summary>
+          <ul id="combat-explain"></ul>
+        </details>
+        <h3>Battle log</h3>
+        <ol class="log" id="battle-log"></ol>
+        <button class="btn" id="battle-card-btn" hidden>Download Battle Card</button>
+        <button class="btn" id="battle-share-btn">Copy Battle Link</button>
+      </section>
+
+      <section class="card" id="legend-card">
+        <h2>What builds the island</h2>
+        <ul class="legend">
+          <li><b>SOL balance</b> → citadel height, treasury glow, harbor piers</li>
+          <li><b>Recent transactions</b> (up to 100) → towers, houses, markets, bridges</li>
+          <li><b>Success rate</b> → shield pylons, or repair workshops when many fail</li>
+          <li><b>Activity tempo</b> → speed spires, boats, lighthouse beam speed</li>
+          <li><b>The address itself</b> → coastline, trees, rocks, accent color</li>
+        </ul>
+        <details class="explain">
+          <summary>Custom RPC endpoint</summary>
+          <form id="rpc-form" autocomplete="off">
+            <input id="rpc-input" type="url" placeholder="https://…" spellcheck="false">
+            <div class="row">
+              <button class="btn" type="submit">Use this RPC</button>
+              <button class="btn ghost" type="button" id="rpc-clear">Use public RPC</button>
+            </div>
+          </form>
+        </details>
+        <p class="fine">Data comes from public Solana mainnet RPC. If it is busy, famous cities fall back to a saved snapshot that is labeled with its slot.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span>Wallet World · read-only Solana mainnet island game · <a href="https://github.com/beautyofhelin/wallet-world" rel="noopener">GitHub</a></span>
+  </footer>
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
