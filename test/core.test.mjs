@@ -17,6 +17,10 @@ import {
   availableSkillPoints,
   bountyMultiplier,
   xpMultiplier,
+  triggerPrecisionStrike,
+  interceptBattleDrone,
+  applyDroneImpact,
+  getCampaignChartData,
 } from "../src/core.js";
 
 const showcase = JSON.parse(fs.readFileSync(new URL("../data/showcase.json", import.meta.url), "utf8"));
@@ -362,4 +366,61 @@ test("boss Phase 2 enrage triggers below 50% HP and unleashes telegraphed double
   assert.equal(st.bossPhase, 2);
   const doubleHits = evs.filter((e) => e.doubleBarrage);
   assert.equal(doubleHits.length, 2, "Phase 2 telegraphed attack must fire a 2-hit double barrage");
+});
+
+test("v5 precision targeting: weak-point strike deals 1.75x CRIT, disrupts enemy DEF, and grants energy", () => {
+  const player = { address: "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9", label: "Player", metrics: computeMetrics({ sol: 76, recentTxCount: 36, successRate: 0.94 }) };
+  const boss = { address: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", label: "Jupiter", metrics: computeMetrics({ sol: 500, recentTxCount: 40, successRate: 0.98 }) };
+  const st = createBattleState(player, boss, {
+    buildingsA: { cannon: 3, bastion: 3, harbor: 2, spire: 2, vault: 2 },
+    campaignStage: CAMPAIGN_STAGES[5],
+    bossProfile: CAMPAIGN_STAGES[5].bossProfile,
+  });
+  const hpBefore = st.b.hp;
+  const enBefore = st.a.energy;
+  const ev = triggerPrecisionStrike(st, "A", "Citadel Core");
+  assert.ok(ev && ev.kind === "precision_crit");
+  assert.equal(ev.crit, true);
+  assert.ok(ev.dmg > 0);
+  assert.equal(st.b.hp, hpBefore - ev.dmg);
+  assert.equal(st.precisionStrikes, 1);
+  assert.equal(st.enemyDisruptTurns, 1);
+  assert.equal(st.a.energy, Math.min(st.a.maxEnergy, enBefore + 8));
+});
+
+test("v5 drone interception grants +12 energy and unintercepted drone deals hull damage", () => {
+  const player = { address: "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9", label: "Player", metrics: computeMetrics({ sol: 76, recentTxCount: 36, successRate: 0.94 }) };
+  const boss = { address: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY", label: "Toly", metrics: computeMetrics({ sol: 1732, recentTxCount: 40, successRate: 0.98 }) };
+  const st = createBattleState(player, boss, {
+    buildingsA: { cannon: 3, bastion: 3, harbor: 2, spire: 2, vault: 2 },
+    campaignStage: CAMPAIGN_STAGES[4],
+    bossProfile: CAMPAIGN_STAGES[4].bossProfile,
+  });
+  const enBefore = st.a.energy;
+  const ic = interceptBattleDrone(st, "A");
+  assert.ok(ic && ic.kind === "drone_intercept");
+  assert.equal(st.a.energy, Math.min(st.a.maxEnergy, enBefore + 12));
+  assert.equal(st.dronesIntercepted, 1);
+
+  const hpBefore = st.a.hp;
+  const hit = applyDroneImpact(st, "A");
+  assert.ok(hit && hit.kind === "drone_hit");
+  assert.ok(hit.dmg > 0);
+  assert.equal(st.a.hp, hpBefore - hit.dmg);
+});
+
+test("v5 nautical sea chart data lays out all 6 Solana boss islands with routes and flagship", () => {
+  const ws = { campaignStars: { "stage-1": 3, "stage-2": 2 } };
+  const chart = getCampaignChartData(ws, 600);
+  assert.equal(chart.nodes.length, 6);
+  assert.equal(chart.routes.length, 5);
+  assert.equal(chart.clearedCount, 2);
+  assert.equal(chart.totalStars, 5);
+  assert.equal(chart.nextStageId, "stage-3");
+  for (const n of chart.nodes) {
+    assert.ok(n.x > 0 && n.x < 1);
+    assert.ok(n.y > 0 && n.y < 1);
+    assert.ok(["ready", "tough", "danger"].includes(n.readiness));
+  }
+  assert.ok(chart.flagship.x > 0 && chart.flagship.y > 0);
 });

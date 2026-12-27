@@ -646,6 +646,7 @@ export function combatStats(metrics, buildings = null, options = {}) {
 export const CAMPAIGN_STAGES = [
   {
     id: "stage-1",
+    chart: { x: 0.14, y: 0.72, region: "Western Shallows", icon: "⚓" },
     stage: 1,
     address: "5fiD8HZDYPCJAzj3uZ4Hqnt4GDV2fGYn4m52GQCj23zz",
     name: "Percolator Outpost",
@@ -665,6 +666,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-2",
+    chart: { x: 0.30, y: 0.42, region: "Trade Strait", icon: "⛵" },
     stage: 2,
     address: "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9",
     name: "Harbor Guard Fleet",
@@ -684,6 +686,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-3",
+    chart: { x: 0.49, y: 0.72, region: "Foundry Ridge", icon: "🔥" },
     stage: 3,
     address: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
     name: "Pump.fun Foundry",
@@ -703,6 +706,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-4",
+    chart: { x: 0.63, y: 0.34, region: "Liquidity Atoll", icon: "💎" },
     stage: 4,
     address: "So11111111111111111111111111111111111111112",
     name: "Wrapped SOL Reef",
@@ -722,6 +726,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-5",
+    chart: { x: 0.79, y: 0.65, region: "Royal Trench", icon: "👑" },
     stage: 5,
     address: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
     name: "toly.sol Whale Palace",
@@ -741,6 +746,7 @@ export const CAMPAIGN_STAGES = [
   },
   {
     id: "stage-6",
+    chart: { x: 0.87, y: 0.22, region: "Program Spire", icon: "☠" },
     stage: 6,
     address: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     name: "Jupiter v6 Titan Citadel",
@@ -759,6 +765,53 @@ export const CAMPAIGN_STAGES = [
     advice: "Max your island to Lv 5 structures, unlock Solar Orbital Ult [4], and counter every Orbital Beam with Perfect Block!",
   },
 ];
+
+
+export function getCampaignChartData(walletState = null, playerPower = 0) {
+  const starsMap = walletState?.campaignStars || {};
+  const nodes = CAMPAIGN_STAGES.map((st, idx) => {
+    const stars = starsMap[st.id] || 0;
+    const prevCleared = idx === 0 || (starsMap[CAMPAIGN_STAGES[idx - 1].id] || 0) > 0;
+    const ratio = st.recommendedPower > 0 ? playerPower / st.recommendedPower : 1;
+    const readiness = ratio >= 0.92 ? "ready" : ratio >= 0.65 ? "tough" : "danger";
+    return {
+      ...st,
+      stars,
+      cleared: stars > 0,
+      unlocked: prevCleared || stars > 0,
+      readiness,
+      x: st.chart.x,
+      y: st.chart.y,
+      region: st.chart.region,
+      icon: st.chart.icon,
+    };
+  });
+  const routes = [];
+  for (let i = 0; i < nodes.length - 1; i++) {
+    routes.push({
+      from: nodes[i].id,
+      to: nodes[i + 1].id,
+      x1: nodes[i].x,
+      y1: nodes[i].y,
+      x2: nodes[i + 1].x,
+      y2: nodes[i + 1].y,
+      cleared: nodes[i].cleared,
+    });
+  }
+  const nextTarget = nodes.find((n) => !n.cleared) || nodes[nodes.length - 1];
+  const lastCleared = [...nodes].reverse().find((n) => n.cleared);
+  const flagship = lastCleared
+    ? { x: (lastCleared.x + nextTarget.x) * 0.5, y: (lastCleared.y + nextTarget.y) * 0.5, stageId: nextTarget.id }
+    : { x: Math.max(0.06, nodes[0].x - 0.06), y: Math.min(0.88, nodes[0].y + 0.08), stageId: nodes[0].id };
+  return {
+    nodes,
+    routes,
+    nextStageId: nextTarget.id,
+    flagship,
+    clearedCount: nodes.filter((n) => n.cleared).length,
+    totalStars: nodes.reduce((sum, n) => sum + n.stars, 0),
+  };
+}
 
 // ---------- Deterministic Island Terrain + Base Buildings + Player Structure Slots ----------
 export function generateIsland(address, metrics, builtLevels = null) {
@@ -1314,6 +1367,9 @@ export function createBattleState(cityA, cityB, options = {}) {
     enemyTelegraphRounds: 0,
     perfectBlockReady: false,
     perfectBlocks: 0,
+    precisionStrikes: 0,
+    dronesIntercepted: 0,
+    enemyDisruptTurns: 0,
     a: {
       side: "A",
       name: cityA.label || shortAddress(cityA.address),
@@ -1354,7 +1410,11 @@ function resolveHit(state, attacker, defender, mult = 1, kind = "volley", extra 
   const roll = 0.9 + state.rng() * 0.22;
   const critChance = 0.08 + attacker.successRate * 0.14 + (attacker.stats.critBonus || 0);
   const crit = extra.forceCrit || state.rng() < critChance;
-  const raw = Math.max(8, attacker.stats.atk * mult - defender.stats.def * 0.34) * roll * (crit ? 1.48 : 1);
+  const disrupted = !!(defender === state.b && state.enemyDisruptTurns > 0 && !extra.ignoreDisrupt);
+  const effDef = disrupted ? defender.stats.def * 0.72 : defender.stats.def;
+  if (disrupted && !extra.keepDisrupt) state.enemyDisruptTurns = Math.max(0, state.enemyDisruptTurns - 1);
+  const critMult = extra.critMult || 1.48;
+  const raw = Math.max(8, attacker.stats.atk * mult - effDef * 0.34) * roll * (crit ? critMult : 1);
 
   let dmg = Math.max(6, Math.round(raw));
   let shielded = false;
@@ -1392,7 +1452,7 @@ function resolveHit(state, attacker, defender, mult = 1, kind = "volley", extra 
   attacker.ult = Math.min(100, attacker.ult + (kind === "orbital" ? 0 : crit ? 18 : 12));
   defender.ult = Math.min(100, defender.ult + 10);
 
-  return { dmg, crit, shielded, perfectBlocked, perfectEnergy, perfectHeal };
+  return { dmg, crit, shielded, perfectBlocked, perfectEnergy, perfectHeal, disrupted };
 }
 
 export function useBattleAbility(state, side, abilityId) {
@@ -1495,6 +1555,84 @@ export function useBattleAbility(state, side, abilityId) {
   }
 
   return null;
+}
+
+export function triggerPrecisionStrike(state, side = "A", targetLabel = "Weak Point") {
+  if (!state || state.done) return null;
+  const actor = side === "A" ? state.a : state.b;
+  const target = side === "A" ? state.b : state.a;
+  const hit = resolveHit(state, actor, target, 1.0, "precision_crit", {
+    forceCrit: true,
+    critMult: 1.75,
+    ignoreDisrupt: true,
+  });
+  if (side === "A") {
+    state.enemyDisruptTurns = Math.max(state.enemyDisruptTurns || 0, 1);
+    state.precisionStrikes = (state.precisionStrikes || 0) + 1;
+  }
+  actor.energy = Math.min(actor.maxEnergy, actor.energy + 8);
+  actor.ult = Math.min(100, actor.ult + 10);
+  const ev = {
+    round: state.round,
+    kind: "precision_crit",
+    from: side,
+    to: target.side,
+    targetLabel,
+    ...hit,
+    crit: true,
+    disruptedEnemy: side === "A",
+    energyGain: 8,
+    hpA: state.a.hp,
+    hpB: state.b.hp,
+    text: "🎯 PRECISION CRIT on " + targetLabel + "! " + hit.dmg + " DMG (1.75×) & enemy defense disrupted!",
+  };
+  state.log.push(ev);
+  checkBattleEnd(state);
+  return ev;
+}
+
+export function interceptBattleDrone(state, side = "A") {
+  if (!state || state.done) return null;
+  const actor = side === "A" ? state.a : state.b;
+  const energyGain = 12;
+  actor.energy = Math.min(actor.maxEnergy, actor.energy + energyGain);
+  actor.ult = Math.min(100, actor.ult + 6);
+  if (side === "A") state.dronesIntercepted = (state.dronesIntercepted || 0) + 1;
+  const ev = {
+    round: state.round,
+    kind: "drone_intercept",
+    side,
+    from: side,
+    to: side,
+    energyGain,
+    hpA: state.a.hp,
+    hpB: state.b.hp,
+    text: "🛡 Boss Drone shot down mid-air! +" + energyGain + " ⚡ Energy!",
+  };
+  state.log.push(ev);
+  return ev;
+}
+
+export function applyDroneImpact(state, targetSide = "A") {
+  if (!state || state.done) return null;
+  const attacker = targetSide === "A" ? state.b : state.a;
+  const defender = targetSide === "A" ? state.a : state.b;
+  const hit = resolveHit(state, attacker, defender, 0.56, "drone_hit", {
+    ignoreDisrupt: true,
+  });
+  const ev = {
+    round: state.round,
+    kind: "drone_hit",
+    from: attacker.side,
+    to: defender.side,
+    ...hit,
+    hpA: state.a.hp,
+    hpB: state.b.hp,
+    text: "💥 Enemy Boss Drone struck " + defender.name + " for " + hit.dmg + " DMG" + (hit.shielded ? " [shielded]" : "") + "!",
+  };
+  state.log.push(ev);
+  checkBattleEnd(state);
+  return ev;
 }
 
 function checkBattleEnd(state) {

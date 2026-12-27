@@ -8,8 +8,9 @@ import {
   SHIP_ORDER, SHIP_DEFS, shipCost, totalFleetLevels,
   SKILL_BRANCHES, SKILL_DEFS, SKILL_ORDER, emptySkills,
   earnedSkillPoints, availableSkillPoints,
-  CAMPAIGN_STAGES, raidDifficultyFor,
-  ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility, battleStarsFor,
+  CAMPAIGN_STAGES, getCampaignChartData, raidDifficultyFor,
+  ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility,
+  triggerPrecisionStrike, interceptBattleDrone, applyDroneImpact, battleStarsFor,
 } from "./core.js";
 import { loadCity } from "./chain.js";
 import { WorldRenderer } from "./render.js";
@@ -62,14 +63,23 @@ class Soundscape {
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 310;
+    filter.frequency.value = 340;
+    const lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 0.14;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 135;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
     const gain = ctx.createGain();
-    gain.gain.value = 0.04;
+    gain.gain.value = 0.045;
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     src.start();
     this.oceanSource = src;
+    this.oceanLfo = lfo;
     this.oceanGain = gain;
   }
 
@@ -77,6 +87,10 @@ class Soundscape {
     if (this.oceanSource) {
       try { this.oceanSource.stop(); } catch {}
       this.oceanSource = null;
+    }
+    if (this.oceanLfo) {
+      try { this.oceanLfo.stop(); } catch {}
+      this.oceanLfo = null;
     }
   }
 
@@ -150,8 +164,20 @@ class Soundscape {
     this._tone(523, 0.12, "triangle", 0.13, 659);
     setTimeout(() => this._tone(784, 0.18, "sine", 0.13, 1046), 75);
   }
+  targetLock() {
+    this._tone(1046, 0.07, "sine", 0.07, 1318);
+  }
+  precisionCrit() {
+    this._tone(880, 0.08, "triangle", 0.14, 1480);
+    this._tone(160, 0.24, "sawtooth", 0.17, 46);
+    setTimeout(() => this._tone(1174, 0.2, "sine", 0.13, 1568), 60);
+  }
+  droneIntercept() {
+    this._tone(420, 0.1, "sawtooth", 0.12, 160);
+    setTimeout(() => this._tone(988, 0.14, "triangle", 0.13, 1480), 45);
+  }
   win() {
-    [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this._tone(f, 0.24, "triangle", 0.13), i * 100));
+    [440, 554, 659, 880, 1108].forEach((f, i) => setTimeout(() => this._tone(f, 0.26, "triangle", 0.14), i * 95));
   }
   lose() {
     [330, 277, 220].forEach((f, i) => setTimeout(() => this._tone(f, 0.25, "sawtooth", 0.1), i * 130));
@@ -292,6 +318,19 @@ renderer.onRaiderSunk = (raider) => {
   toast("☠ Raider sunk! Wave " + (ws.raidWave - 1) + " cleared: +" + r.gold + "g +" + r.xp + " XP" + (stormBonus ? " (weather bounty ×" + skyEffectsNow.bounty.toFixed(2) + ")" : ""));
 };
 
+renderer.onWeakPointSpawn = () => {
+  sound.targetLock();
+};
+renderer.onDroneImpact = () => {
+  if (!battleState || battleState.done) return;
+  const ev = applyDroneImpact(battleState, "A");
+  if (!ev) return;
+  sound.cannon();
+  renderer.addBattleFx(ev);
+  appendBattleLog(ev);
+  updateBattleHUD();
+  if (battleState.done) finishBattle();
+};
 renderer.onRaiderPillage = () => {
   const ws = currentWalletState();
   if (ws.harborBank >= 5) {
@@ -511,7 +550,7 @@ function updateObjectiveNudge() {
   const el = $("stage-tip");
   if (!currentCity) return;
   if (currentMode === "battle") {
-    el.innerHTML = "Battle Controls: Press <strong>1</strong> Salvo · <strong>2</strong> Aegis Shield (hit during red warning for <strong>PERFECT BLOCK +25⚡</strong>!) · <strong>3</strong> Storm · <strong>4</strong> Orbital Ult.";
+    el.innerHTML = "Battle: Tap glowing <strong>TARGET LOCK</strong> (1.75× CRIT!) &amp; <strong>Boss Drones</strong> (+12⚡) · Keys <strong>1–4</strong> for Abilities.";
     return;
   }
   const ws = currentWalletState();
@@ -754,10 +793,16 @@ function updateAllUI() {
     buildList.appendChild(card);
   }
 
-  // Campaign Pane
-  const clearedCount = CAMPAIGN_STAGES.filter((s) => (ws.campaignStars[s.id] || 0) > 0).length;
+  // Campaign Pane + Interactive Nautical Sea Chart
+  const chartData = getCampaignChartData(ws, stats.power);
+  const clearedCount = chartData.clearedCount;
   $("campaign-summary").textContent = clearedCount + " / " + CAMPAIGN_STAGES.length + " · " + totalStars + " / 18 ★";
   $("campaign-fill").style.width = Math.round((totalStars / 18) * 100) + "%";
+
+  if (!window.__selectedStageId || !CAMPAIGN_STAGES.some((s) => s.id === window.__selectedStageId)) {
+    window.__selectedStageId = chartData.nextStageId;
+  }
+  renderSeaChart(chartData, stats.power, ws);
 
   const campList = $("campaign-list");
   campList.innerHTML = "";
@@ -792,6 +837,122 @@ function updateAllUI() {
   renderExploreAndLeaderboard();
   updateHarborCollectBtn();
   updateObjectiveNudge();
+}
+
+function renderSeaChart(chartData, playerPower, ws) {
+  const svg = $("sea-chart");
+  const selCard = $("sea-chart-selected");
+  if (!svg || !selCard) return;
+
+  const W = 420;
+  const H = 250;
+  const selectedId = window.__selectedStageId || chartData.nextStageId;
+  const selectedNode = chartData.nodes.find((n) => n.id === selectedId) || chartData.nodes[0];
+
+  let out = "";
+  // Subtle nautical graticule & depth contour rings
+  out += '<g stroke="rgba(120,205,255,0.11)" stroke-width="0.8" fill="none">';
+  for (let gx = 60; gx < W; gx += 60) out += '<line x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + H + '"/>';
+  for (let gy = 50; gy < H; gy += 50) out += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '"/>';
+  out += '<ellipse cx="215" cy="130" rx="180" ry="96" stroke-dasharray="4 6" stroke="rgba(96,232,220,0.14)"/>';
+  out += '<ellipse cx="215" cy="130" rx="115" ry="60" stroke-dasharray="3 5" stroke="rgba(96,232,220,0.11)"/>';
+  out += "</g>";
+
+  // Compass Rose in top-left corner
+  out += '<g transform="translate(38,40)" opacity="0.82">';
+  out += '<circle r="19" fill="rgba(8,20,42,0.72)" stroke="rgba(255,214,102,0.45)" stroke-width="1"/>';
+  out += '<polygon points="0,-16 3,-3 0,-5 -3,-3" fill="#ffd859"/>';
+  out += '<polygon points="0,16 3,3 0,5 -3,3" fill="#8bb5dc"/>';
+  out += '<polygon points="-16,0 -3,-3 -5,0 -3,3" fill="#8bb5dc"/>';
+  out += '<polygon points="16,0 3,-3 5,0 3,3" fill="#8bb5dc"/>';
+  out += '<text x="0" y="-21" text-anchor="middle" fill="#ffe580" font-size="8.5" font-weight="800">N</text>';
+  out += "</g>";
+
+  // Chart title banner
+  out += '<text x="68" y="24" fill="rgba(210,236,255,0.78)" font-size="10" font-weight="800" letter-spacing="1.2">SOLANA ARCHIPELAGO SEA CHART</text>';
+
+  // Golden dashed sea-trade routes between stages
+  for (const rt of chartData.routes) {
+    const x1 = (rt.x1 * W).toFixed(1);
+    const y1 = (rt.y1 * H).toFixed(1);
+    const x2 = (rt.x2 * W).toFixed(1);
+    const y2 = (rt.y2 * H).toFixed(1);
+    const mx = (((rt.x1 + rt.x2) * 0.5) * W).toFixed(1);
+    const my = (((rt.y1 + rt.y2) * 0.5) * H - 14).toFixed(1);
+    out += '<path d="M ' + x1 + " " + y1 + " Q " + mx + " " + my + " " + x2 + " " + y2 + '" fill="none" stroke="' +
+      (rt.cleared ? "rgba(255,216,89,0.78)" : "rgba(130,200,255,0.34)") +
+      '" stroke-width="' + (rt.cleared ? "2.2" : "1.6") + '" stroke-dasharray="5 4"/>';
+  }
+
+  // Animated Player Flagship marker
+  const fx = (chartData.flagship.x * W).toFixed(1);
+  const fy = (chartData.flagship.y * H).toFixed(1);
+  out += '<g class="chart-flagship" transform="translate(' + fx + "," + fy + ')">';
+  out += '<circle r="11" fill="rgba(64,232,255,0.18)" stroke="#68f3ff" stroke-width="1.2"/>';
+  out += '<polygon points="-6,3 6,3 4,7 -4,7" fill="#70f5ff"/>';
+  out += '<polygon points="0,-7 6,2 0,2" fill="#ffffff"/>';
+  out += '<polygon points="-1,-5 -6,2 -1,2" fill="#bceeff"/>';
+  out += "</g>";
+
+  // 6 Boss Island Nodes
+  for (const nd of chartData.nodes) {
+    const nx = (nd.x * W).toFixed(1);
+    const ny = (nd.y * H).toFixed(1);
+    const isSel = nd.id === selectedNode.id;
+    const fillCol = nd.isBoss ? "#3a1630" : "#11334d";
+    const ringCol = isSel ? "#ffe066" : nd.cleared ? "#5ef0c2" : nd.isBoss ? "#ff5c7c" : "#62c8ff";
+    const r = nd.isBoss ? 17 : 14;
+    out += '<g class="chart-node" data-chart-stage="' + nd.id + '" transform="translate(' + nx + "," + ny + ')">';
+    if (isSel) {
+      out += '<circle r="' + (r + 7) + '" fill="rgba(255,224,102,0.16)" stroke="#ffe066" stroke-width="1.5" stroke-dasharray="3 3"/>';
+    }
+    // Turquoise reef glow
+    out += '<circle r="' + (r + 3) + '" fill="' + (nd.isBoss ? "rgba(255,70,120,0.22)" : "rgba(56,238,218,0.22)") + '"/>';
+    out += '<circle class="chart-node-ring" r="' + r + '" fill="' + fillCol + '" stroke="' + ringCol + '" stroke-width="' + (isSel ? "2.6" : "1.8") + '"/>';
+    out += '<text x="0" y="4" text-anchor="middle" font-size="' + (nd.isBoss ? "13" : "11.5") + '">' + nd.icon + "</text>";
+    // Stage number badge
+    out += '<circle cx="' + (r - 2) + '" cy="' + (-r + 2) + '" r="7" fill="#0b1528" stroke="' + ringCol + '" stroke-width="1.1"/>';
+    out += '<text x="' + (r - 2) + '" y="' + (-r + 5) + '" text-anchor="middle" fill="#eaf3ff" font-size="8.5" font-weight="800">' + nd.stage + "</text>";
+    // Island short name + star badge
+    const shortName = nd.name.replace(" Whale Palace", "").replace(" Titan Citadel", "").replace(" Outpost", "").replace(" Fleet", "");
+    const pillW = Math.max(48, shortName.length * 5.6 + 10);
+    out += '<rect x="' + (-pillW / 2).toFixed(1) + '" y="' + (r + 3) + '" width="' + pillW.toFixed(1) + '" height="12" rx="4" fill="rgba(6,14,30,0.84)" stroke="' + (isSel ? "rgba(255,224,102,0.55)" : "rgba(120,190,255,0.22)") + '" stroke-width="0.7"/>';
+    out += '<text x="0" y="' + (r + 11.5) + '" text-anchor="middle" fill="' + (isSel ? "#ffe880" : "#e6f2ff") + '" font-size="8.6" font-weight="800">' + shortName + "</text>";
+    out += '<text x="0" y="' + (r + 22) + '" text-anchor="middle" fill="#ffd859" font-size="8.5">' + "★".repeat(nd.stars) + "☆".repeat(3 - nd.stars) + "</text>";
+    out += "</g>";
+  }
+
+  svg.innerHTML = out;
+  svg.querySelectorAll("[data-chart-stage]").forEach((el) => {
+    el.addEventListener("click", () => {
+      window.__selectedStageId = el.getAttribute("data-chart-stage");
+      renderSeaChart(chartData, playerPower, ws);
+    });
+  });
+
+  // Update selected stage tactical card below the Sea Chart
+  const ratio = playerPower / selectedNode.recommendedPower;
+  const pwrClass = ratio >= 0.92 ? "ready" : ratio >= 0.65 ? "tough" : "danger";
+  const pwrLabel = ratio >= 0.92 ? "READY" : ratio >= 0.65 ? "TOUGH" : "DANGER · " + selectedNode.recommendedPower + " PWR";
+  selCard.className = "chart-selected-card" + (selectedNode.isBoss ? " boss" : "");
+  selCard.innerHTML =
+    '<div class="chart-sel-top">' +
+      '<div><strong>' + selectedNode.icon + " Stage " + selectedNode.stage + ": " + selectedNode.name + '</strong>' +
+      '<div class="chart-sel-region">' + selectedNode.region + " · " + selectedNode.subtitle + "</div></div>" +
+      '<span class="stage-stars">' + "★".repeat(selectedNode.stars) + "☆".repeat(3 - selectedNode.stars) + "</span>" +
+    "</div>" +
+    '<div class="stage-meta">' +
+      '<span class="diff-tag' + (selectedNode.isBoss ? " boss" : "") + '">' + selectedNode.difficulty + "</span>" +
+      '<span class="pwr-tag ' + pwrClass + '">' + pwrLabel + "</span>" +
+      "<span>HP " + selectedNode.bossProfile.hp + "</span>" +
+    "</div>" +
+    '<p class="chart-sel-advice">' + selectedNode.advice + "</p>" +
+    '<div class="chart-sel-foot">' +
+      '<span class="stage-reward">Loot: ' + selectedNode.rewardGold + "g · " + selectedNode.rewardXp + " XP</span>" +
+      '<button class="btn small ' + (selectedNode.isBoss ? "danger" : "primary") + '" id="chart-launch-btn">Launch Raid</button>' +
+    "</div>";
+
+  selCard.querySelector("#chart-launch-btn")?.addEventListener("click", () => startCampaignStage(selectedNode));
 }
 
 function renderExploreAndLeaderboard() {
@@ -1130,7 +1291,10 @@ canvas.addEventListener("pointermove", (e) => {
     if (Math.hypot(dx, dy) > 4) dragMoved = true;
     lastPtr = { x: e.clientX, y: e.clientY };
     renderer.panBy(dx, dy);
-  } else if (currentMode !== "battle") {
+  } else if (currentMode === "battle") {
+    const hit = renderer.hitTest(e.clientX, e.clientY);
+    canvas.style.cursor = hit ? "crosshair" : "default";
+  } else {
     const hit = renderer.hitTest(e.clientX, e.clientY);
     renderer.hoverId = hit && hit.kind === "building" ? hit.building.id : null;
     canvas.style.cursor = hit ? "pointer" : "grab";
@@ -1140,7 +1304,34 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   const wasDrag = dragMoved;
   dragging = false;
-  if (wasDrag || currentMode === "battle") return;
+  if (currentMode === "battle") {
+    if (!battleState || battleState.done) return;
+    const hit = renderer.hitTest(e.clientX, e.clientY);
+    if (!hit) return;
+    if (hit.kind === "weak_point") {
+      const ev = triggerPrecisionStrike(battleState, "A", hit.target.label);
+      if (ev) {
+        sound.precisionCrit();
+        renderer.triggerPrecisionFx(hit.target, ev);
+        appendBattleLog(ev);
+        updateBattleHUD();
+        if (battleState.done) finishBattle();
+      }
+      return;
+    }
+    if (hit.kind === "battle_drone") {
+      const ev = interceptBattleDrone(battleState, "A");
+      if (ev) {
+        sound.droneIntercept();
+        renderer.triggerDroneInterceptFx(hit.drone, ev);
+        appendBattleLog(ev);
+        updateBattleHUD();
+      }
+      return;
+    }
+    return;
+  }
+  if (wasDrag) return;
 
   const hit = renderer.hitTest(e.clientX, e.clientY);
   if (!hit) {

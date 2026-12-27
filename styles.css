@@ -951,3 +951,84 @@ input:focus { outline: none; border-color: var(--accent); }
   .sky-journal-item { width: 24px; height: 24px; font-size: 13px; }
   .sky-foot { font-size: 10.5px; }
 }
+
+/* ---------- v5: Interactive Nautical Sea Chart (Campaign Archipelago Map) ---------- */
+.sea-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.sea-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 14px;
+  border: 1px solid rgba(112, 212, 255, 0.28);
+  background: radial-gradient(circle at 50% 45%, #113258 0%, #0a1f3d 58%, #061327 100%);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45), 0 8px 20px rgba(0, 0, 0, 0.28);
+  user-select: none;
+  touch-action: manipulation;
+}
+.chart-node {
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.chart-node:hover .chart-node-ring {
+  stroke-width: 2.8;
+  filter: drop-shadow(0 0 6px rgba(255, 224, 102, 0.85));
+}
+.chart-flagship {
+  animation: chartShipBob 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes chartShipBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+.chart-selected-card {
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 214, 102, 0.42);
+  background: linear-gradient(145deg, rgba(16, 32, 58, 0.94), rgba(10, 18, 36, 0.96));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
+}
+.chart-selected-card.boss {
+  border-color: rgba(255, 92, 128, 0.55);
+  background: linear-gradient(145deg, rgba(38, 16, 34, 0.92), rgba(12, 16, 34, 0.96));
+}
+.chart-sel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.chart-sel-top strong {
+  font-size: 14px;
+  color: #f4f8ff;
+}
+.chart-sel-region {
+  font-size: 11px;
+  color: #88d8ff;
+  font-weight: 700;
+}
+.chart-sel-advice {
+  margin: 0;
+  font-size: 11.5px;
+  color: #b7c8e0;
+  line-height: 1.38;
+}
+.chart-sel-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

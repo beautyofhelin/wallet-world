@@ -222,6 +222,14 @@ export class WorldRenderer {
     this._lastOrigin = { x: 400, y: 290, tw: 56, th: 28 };
     this.sky = null;
     this.raiderPace = 1;
+    this.cannonRecoil = 0;
+    this.fleetRecoil = 0;
+    this.battleTargets = [];
+    this.battleDrones = [];
+    this.weakPointTimer = 1.4;
+    this.droneTimer = 3.0;
+    this.onDroneImpact = null;
+    this.onWeakPointSpawn = null;
     this._initAmbient();
   }
 
@@ -364,7 +372,47 @@ export class WorldRenderer {
     this.fx = [];
     this.particles = [];
     this.shake = 0;
+    this.battleTargets = [];
+    this.battleDrones = [];
+    this.weakPointTimer = 0.45;
+    this.droneTimer = 1.1;
+    this.cannonRecoil = 0;
+    this.fleetRecoil = 0;
     this.resetCamera(true);
+  }
+
+  triggerPrecisionFx(target, ev) {
+    this.battleTargets = this.battleTargets.filter((t) => t.id !== target.id);
+    this.cannonRecoil = 1.0;
+    this.fleetRecoil = 0.85;
+    this.shake = Math.max(this.shake, 10);
+    this.fx.push({
+      kind: "precision_crit",
+      from: "A",
+      to: "B",
+      tx: target.screenX,
+      ty: target.screenY,
+      dmg: ev?.dmg || 0,
+      crit: true,
+      age: 0,
+      dur: 0.95,
+    });
+  }
+
+  triggerDroneInterceptFx(drone, ev) {
+    this.battleDrones = this.battleDrones.filter((d) => d.id !== drone.id);
+    this.cannonRecoil = Math.max(this.cannonRecoil, 0.7);
+    this.shake = Math.max(this.shake, 5);
+    this.fx.push({
+      kind: "drone_intercept",
+      from: "A",
+      to: "B",
+      tx: drone.screenX,
+      ty: drone.screenY,
+      energyGain: ev?.energyGain || 12,
+      age: 0,
+      dur: 0.75,
+    });
   }
 
   rotate(delta) {
@@ -515,6 +563,10 @@ export class WorldRenderer {
       this.fx.push({ kind: "repair", side: event.side || "A", age: 0, dur: 1.0, heal: event.heal });
       return;
     }
+    if (event.from === "A") {
+      if (event.kind === "fleet_volley") this.fleetRecoil = 1.0;
+      else if (event.kind === "salvo" || event.kind === "volley" || event.kind === "orbital") this.cannonRecoil = 1.0;
+    }
     if (event.kind === "fleet_volley") {
       this.fx.push({
         kind: "fleet_volley",
@@ -614,6 +666,20 @@ export class WorldRenderer {
     const x = clientX - rect.left;
     const y = clientY - rect.top;
 
+    if (this.mode === "battle") {
+      for (const d of this.battleDrones) {
+        if (Math.hypot(x - d.screenX, y - d.screenY) <= 36) {
+          return { kind: "battle_drone", drone: d, x: d.screenX, y: d.screenY };
+        }
+      }
+      for (const t of this.battleTargets) {
+        if (Math.hypot(x - t.screenX, y - t.screenY) <= 40) {
+          return { kind: "weak_point", target: t, x: t.screenX, y: t.screenY };
+        }
+      }
+      return null;
+    }
+
     for (const r of this.raiders) {
       if (r.hp <= 0) continue;
       if (Math.hypot(x - r.screenX, y - r.screenY) <= 36) {
@@ -666,6 +732,72 @@ export class WorldRenderer {
     this.panY += (this.targetPanY - this.panY) * Math.min(1, safeDt * 11);
 
     if (this.shake > 0) this.shake = Math.max(0, this.shake - safeDt * 24);
+    if (this.cannonRecoil > 0) this.cannonRecoil = Math.max(0, this.cannonRecoil - safeDt * 4.5);
+    if (this.fleetRecoil > 0) this.fleetRecoil = Math.max(0, this.fleetRecoil - safeDt * 4.2);
+
+    // Interactive v5 Battle Weak-Point Reticles & Incoming Boss Drones
+    if (this.mode === "battle" && this.battle?.state && !this.battle.state.done) {
+      const bState = this.battle.state;
+      this.weakPointTimer -= safeDt;
+      if (this.weakPointTimer <= 0 && this.battleTargets.length < 1) {
+        const spots = [
+          { ox: -0.75, oy: -0.9, label: "Citadel Core" },
+          { ox: 0.85, oy: -0.55, label: "Defense Turret" },
+          { ox: -0.2, oy: -1.45, label: "Reactor Spire" },
+          { ox: 0.45, oy: 0.15, label: "Ammo Depot" },
+        ];
+        const pick = spots[Math.floor(Math.random() * spots.length)];
+        this.battleTargets.push({
+          id: "wp-" + Math.random().toString(36).slice(2, 7),
+          ox: pick.ox,
+          oy: pick.oy,
+          label: pick.label,
+          age: 0,
+          maxAge: 5.8,
+          screenX: 0,
+          screenY: 0,
+        });
+        this.weakPointTimer = 2.4;
+        if (this.onWeakPointSpawn) this.onWeakPointSpawn();
+      }
+      for (let i = this.battleTargets.length - 1; i >= 0; i--) {
+        this.battleTargets[i].age += safeDt;
+        if (this.battleTargets[i].age >= this.battleTargets[i].maxAge) {
+          this.battleTargets.splice(i, 1);
+        }
+      }
+
+      const stageNum = bState.campaignStage?.stage || 0;
+      const spawnsDrones = bState.isBoss || bState.bossPhase === 2 || stageNum >= 3;
+      if (spawnsDrones) {
+        this.droneTimer -= safeDt;
+        const maxDrones = bState.bossPhase === 2 ? 2 : 1;
+        if (this.droneTimer <= 0 && this.battleDrones.length < maxDrones) {
+          this.battleDrones.push({
+            id: "dr-" + Math.random().toString(36).slice(2, 7),
+            t: 0,
+            speed: bState.bossPhase === 2 ? 0.23 : 0.18,
+            arcH: 48 + Math.random() * 34,
+            wobble: Math.random() * Math.PI * 2,
+            screenX: 0,
+            screenY: 0,
+          });
+          this.droneTimer = bState.bossPhase === 2 ? 2.8 : 3.8;
+        }
+      }
+      for (let i = this.battleDrones.length - 1; i >= 0; i--) {
+        const d = this.battleDrones[i];
+        d.t += d.speed * safeDt;
+        if (d.t >= 1) {
+          this.battleDrones.splice(i, 1);
+          this.shake = Math.max(this.shake, 6);
+          if (this.onDroneImpact) this.onDroneImpact(d);
+        }
+      }
+    } else if (this.mode === "battle" && this.battle?.state?.done) {
+      this.battleTargets = [];
+      this.battleDrones = [];
+    }
 
     for (const c of this.clouds) {
       c.x += c.speed * safeDt;
@@ -962,11 +1094,25 @@ export class WorldRenderer {
         } else {
           ctx.fillStyle = this.theme === "sunset" ? "rgba(255, 205, 178, 0.42)" : "rgba(255, 255, 255, 0.72)";
         }
+        // Soft shadowed underside belly
         ctx.beginPath();
-        ctx.ellipse(0, 8, 44, 13, 0, 0, Math.PI * 2);
-        ctx.ellipse(-18, 0, 22, 16, 0, 0, Math.PI * 2);
-        ctx.ellipse(10, -4, 28, 19, 0, 0, Math.PI * 2);
-        ctx.ellipse(30, 4, 18, 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(2, 11, 45, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Main sculpted puffs
+        ctx.beginPath();
+        ctx.ellipse(0, 7, 44, 13, 0, 0, Math.PI * 2);
+        ctx.ellipse(-19, -1, 23, 16, 0, 0, Math.PI * 2);
+        ctx.ellipse(9, -6, 29, 20, 0, 0, Math.PI * 2);
+        ctx.ellipse(30, 3, 19, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Sunlit warm/bright top rim highlight
+        ctx.fillStyle = this.theme === "sunset"
+          ? "rgba(255, 230, 195, 0.36)"
+          : (look && look.night > 0.5 ? "rgba(180, 215, 255, 0.14)" : "rgba(255, 255, 255, 0.42)");
+        ctx.beginPath();
+        ctx.ellipse(-18, -6, 17, 9, -0.15, 0, Math.PI * 2);
+        ctx.ellipse(9, -12, 22, 11, 0.08, 0, Math.PI * 2);
+        ctx.ellipse(28, -2, 12, 6, 0.15, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -996,6 +1142,7 @@ export class WorldRenderer {
   }
 
   _drawOcean(ctx, w, h, horizonY, pal) {
+    this._horizonY = horizonY;
     const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
     seaGrad.addColorStop(0, pal.seaTop);
     seaGrad.addColorStop(0.42, pal.seaMid);
@@ -1011,39 +1158,75 @@ export class WorldRenderer {
     ctx.fillStyle = mist;
     ctx.fillRect(0, horizonY - 10, w, 36);
 
+    // Deep abyss vignette along bottom & side edges for depth
+    const depthVig = ctx.createRadialGradient(w * 0.5, horizonY + (h - horizonY) * 0.35, w * 0.12, w * 0.5, h * 0.72, w * 0.75);
+    depthVig.addColorStop(0, "rgba(64, 215, 225, 0.09)");
+    depthVig.addColorStop(0.55, "rgba(0, 0, 0, 0)");
+    depthVig.addColorStop(1, "rgba(2, 10, 28, 0.34)");
+    ctx.fillStyle = depthVig;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
     // Shimmering specular sun/moon reflection column on water
     const celX = this._frameLook && this._celX != null ? this._celX : this.theme === "sunset" ? w * 0.74 : w * 0.8;
     ctx.save();
-    if (this._frameLook) ctx.globalAlpha = Math.max(0.15, 1 - this._frameLook.cloud * 0.7);
-    ctx.fillStyle = pal.shimmer;
-    for (let i = 0; i < 16; i++) {
-      const t = i / 16;
-      const y = horizonY + 8 + t * (h - horizonY - 14);
-      const spread = 16 + t * 54;
-      const waveX = Math.sin(this.time * 1.9 + i * 1.3) * (6 + t * 14);
-      const segW = spread * (0.45 + 0.55 * Math.abs(Math.sin(this.time * 1.4 + i)));
+    const cloudFade = this._frameLook ? Math.max(0.18, 1 - this._frameLook.cloud * 0.68) : 1;
+    const refGrad = ctx.createLinearGradient(celX, horizonY, celX, h);
+    const isWarm = this.theme === "sunset" || (this._frameLook && this._frameLook.twilight > 0.3);
+    const isNight = this.theme === "neon" || (this._frameLook && this._frameLook.night > 0.45);
+    refGrad.addColorStop(0, isWarm ? "rgba(255, 198, 128," + (0.34 * cloudFade).toFixed(2) + ")" : isNight ? "rgba(130, 218, 255," + (0.24 * cloudFade).toFixed(2) + ")" : "rgba(255, 248, 210," + (0.26 * cloudFade).toFixed(2) + ")");
+    refGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = refGrad;
+    ctx.beginPath();
+    ctx.moveTo(celX - 28, horizonY);
+    ctx.lineTo(celX + 28, horizonY);
+    ctx.lineTo(celX + 120, h);
+    ctx.lineTo(celX - 120, h);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = cloudFade;
+    for (let i = 0; i < 22; i++) {
+      const t = i / 22;
+      const y = horizonY + 6 + Math.pow(t, 1.15) * (h - horizonY - 12);
+      const spread = 14 + t * 72;
+      const waveX = Math.sin(this.time * 2.1 + i * 1.4) * (5 + t * 18);
+      const segW = spread * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 1.6 + i * 0.9)));
+      ctx.fillStyle = i % 3 === 0 ? "rgba(255, 255, 240, 0.72)" : pal.shimmer;
       ctx.beginPath();
-      ctx.roundRect(celX + waveX - segW * 0.5, y, segW, 2.2 + t * 1.6, 2);
+      ctx.roundRect(celX + waveX - segW * 0.5, y, segW, 1.6 + t * 2.1, 2);
       ctx.fill();
     }
     ctx.restore();
 
-    // Gentle layered ocean swells
-    ctx.lineWidth = 1.25;
-    for (let row = 0; row < 12; row++) {
-      const frac = row / 12;
-      const y = horizonY + 18 + frac * (h - horizonY - 24);
+    // Rolling ocean swells + translucent white-cap wave crests
+    ctx.lineWidth = 1.3;
+    for (let row = 0; row < 14; row++) {
+      const frac = row / 14;
+      const y = horizonY + 14 + Math.pow(frac, 1.08) * (h - horizonY - 18);
       ctx.strokeStyle =
         this.theme === "neon"
-          ? "rgba(80, 225, 255," + (0.06 + frac * 0.08).toFixed(2) + ")"
-          : "rgba(255, 255, 255," + (0.06 + frac * 0.09).toFixed(2) + ")";
+          ? "rgba(80, 225, 255," + (0.05 + frac * 0.09).toFixed(2) + ")"
+          : "rgba(210, 244, 255," + (0.05 + frac * 0.1).toFixed(2) + ")";
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 48) {
-        const dy = Math.sin(x * 0.015 + this.time * (0.9 + frac * 0.5) + row * 1.4) * (2 + frac * 3);
+      for (let x = 0; x <= w; x += 40) {
+        const dy = Math.sin(x * 0.016 + this.time * (1.0 + frac * 0.6) + row * 1.5) * (1.8 + frac * 3.2);
         if (x === 0) ctx.moveTo(x, y + dy);
         else ctx.lineTo(x, y + dy);
       }
       ctx.stroke();
+
+      if (row >= 3 && row % 2 === 1) {
+        const crestX = ((row * 197 + this.time * (18 + frac * 14)) % (w + 120)) - 60;
+        const crestY = y + Math.sin(crestX * 0.016 + this.time * (1.0 + frac * 0.6) + row * 1.5) * (1.8 + frac * 3.2);
+        const crestW = 14 + frac * 22;
+        ctx.strokeStyle = "rgba(235, 252, 255," + (0.14 + frac * 0.14).toFixed(2) + ")";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(crestX - crestW * 0.5, crestY);
+        ctx.quadraticCurveTo(crestX, crestY - 2.4, crestX + crestW * 0.5, crestY + 0.5);
+        ctx.stroke();
+        ctx.lineWidth = 1.3;
+      }
     }
 
     // Floating ice floes in Arctic Frost
@@ -1138,22 +1321,30 @@ export class WorldRenderer {
     const arch = island.archetype || "harbor-outpost";
     const tileAt = (x, y) => (x >= 0 && y >= 0 && x < size && y < size ? island.tiles[y * size + x] : null);
 
-    // 1. Soft underwater reef / lagoon glow under island
-    const reefGrad = ctx.createRadialGradient(originX, originY + th * 0.4, tw * 0.6, originX, originY + th * 0.4, tw * 5.2);
-    if (arch === "program-titan") {
-      reefGrad.addColorStop(0, "rgba(0, 225, 255, 0.24)");
-      reefGrad.addColorStop(1, "rgba(0, 225, 255, 0)");
-    } else if (arch === "castaway-raft") {
-      reefGrad.addColorStop(0, "rgba(64, 232, 214, 0.34)");
-      reefGrad.addColorStop(1, "rgba(64, 232, 214, 0)");
-    } else {
-      reefGrad.addColorStop(0, "rgba(72, 218, 210, 0.26)");
-      reefGrad.addColorStop(1, "rgba(72, 218, 210, 0)");
+    // 1. Multi-layered turquoise shallow reef shelf clipped strictly below the ocean horizon
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
     }
-    ctx.fillStyle = reefGrad;
+    const reefY = originY + th * 0.55;
+    const outerReef = ctx.createRadialGradient(originX, reefY, tw * 0.9, originX, reefY, tw * 4.4);
+    if (arch === "program-titan") {
+      outerReef.addColorStop(0, "rgba(0, 238, 255, 0.36)");
+      outerReef.addColorStop(0.5, "rgba(18, 155, 210, 0.18)");
+      outerReef.addColorStop(1, "rgba(0, 120, 190, 0)");
+    } else {
+      outerReef.addColorStop(0, "rgba(52, 235, 214, 0.42)");
+      outerReef.addColorStop(0.45, "rgba(26, 190, 194, 0.22)");
+      outerReef.addColorStop(0.78, "rgba(16, 120, 158, 0.08)");
+      outerReef.addColorStop(1, "rgba(10, 60, 110, 0)");
+    }
+    ctx.fillStyle = outerReef;
     ctx.beginPath();
-    ctx.ellipse(originX, originY + th * 0.4, tw * 5.2, th * 5.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(originX, reefY, tw * 4.4, th * 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
     // Sort all tiles back-to-front by rotated depth
     const sortedTiles = island.tiles
@@ -1211,10 +1402,19 @@ export class WorldRenderer {
         !tileAt(t.x, t.y - 1)?.land;
       if (touchesWater) {
         ctx.save();
-        ctx.strokeStyle = pal.foam;
-        ctx.lineWidth = 2.2;
-        const expand = 1.04 + foamPulse * 0.07;
-        this._diamondPath(ctx, p.x, p.y + 2, tw * 0.5 * expand, th * 0.5 * expand);
+        const tileWave = 0.5 + 0.5 * Math.sin(this.time * 2.6 + t.x * 0.9 + t.y * 0.7);
+        ctx.fillStyle = "rgba(72, 240, 226," + (0.2 + tileWave * 0.14).toFixed(2) + ")";
+        this._diamondPath(ctx, p.x, p.y + th * 0.34, tw * 0.62, th * 0.62);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(240, 252, 255," + (0.48 + tileWave * 0.35).toFixed(2) + ")";
+        ctx.lineWidth = 2.4;
+        const expand1 = 1.05 + tileWave * 0.09;
+        this._diamondPath(ctx, p.x, p.y + th * 0.28, tw * 0.51 * expand1, th * 0.51 * expand1);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(210, 248, 255," + ((1 - tileWave) * 0.34).toFixed(2) + ")";
+        ctx.lineWidth = 1.4;
+        const expand2 = 1.14 + (1 - tileWave) * 0.12;
+        this._diamondPath(ctx, p.x, p.y + th * 0.35, tw * 0.52 * expand2, th * 0.52 * expand2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1300,8 +1500,12 @@ export class WorldRenderer {
 
     const baseDrop = Math.max(8, elevPx + th * 0.36);
 
-    // Left cliff face
-    ctx.fillStyle = leftColor;
+    // Left cliff face with stratified basalt depth gradient
+    const leftGrad = ctx.createLinearGradient(x - hw, topY, x - hw, topY + hh + baseDrop);
+    leftGrad.addColorStop(0, leftColor);
+    leftGrad.addColorStop(0.55, rightColor);
+    leftGrad.addColorStop(1, "#1e2736");
+    ctx.fillStyle = leftGrad;
     ctx.beginPath();
     ctx.moveTo(x - hw, topY);
     ctx.lineTo(x, topY + hh);
@@ -1310,8 +1514,12 @@ export class WorldRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Right cliff face
-    ctx.fillStyle = rightColor;
+    // Right cliff face with deeper shadow & wet waterline base
+    const rightGrad = ctx.createLinearGradient(x + hw, topY, x + hw, topY + hh + baseDrop);
+    rightGrad.addColorStop(0, rightColor);
+    rightGrad.addColorStop(0.6, "#242e3f");
+    rightGrad.addColorStop(1, "#121a28");
+    ctx.fillStyle = rightGrad;
     ctx.beginPath();
     ctx.moveTo(x + hw, topY);
     ctx.lineTo(x, topY + hh);
@@ -1319,6 +1527,36 @@ export class WorldRenderer {
     ctx.lineTo(x + hw, topY + baseDrop);
     ctx.closePath();
     ctx.fill();
+
+    // Sculpted basalt rock crevices & stratified cliff ledges
+    if (tile.kind !== "raft") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(10, 16, 28, 0.34)";
+      ctx.lineWidth = 1;
+      const ledgeY = baseDrop * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(x - hw, topY + ledgeY);
+      ctx.lineTo(x, topY + hh + ledgeY);
+      ctx.lineTo(x + hw, topY + ledgeY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - hw * 0.52, topY + hh * 0.52 + 2);
+      ctx.lineTo(x - hw * 0.48, topY + hh * 0.52 + baseDrop * 0.85);
+      ctx.moveTo(x + hw * 0.48, topY + hh * 0.48 + 2);
+      ctx.lineTo(x + hw * 0.54, topY + hh * 0.48 + baseDrop * 0.82);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(6, 20, 40, 0.32)";
+      ctx.beginPath();
+      ctx.moveTo(x - hw, topY + baseDrop - 3.5);
+      ctx.lineTo(x, topY + hh + baseDrop - 3.5);
+      ctx.lineTo(x + hw, topY + baseDrop - 3.5);
+      ctx.lineTo(x + hw, topY + baseDrop);
+      ctx.lineTo(x, topY + hh + baseDrop);
+      ctx.lineTo(x - hw, topY + baseDrop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Top diamond with subtle gradient shading
     const tGrad = ctx.createLinearGradient(x - hw, topY - hh, x + hw, topY + hh);
@@ -1328,11 +1566,22 @@ export class WorldRenderer {
     this._diamondPath(ctx, x, topY, hw, hh);
     ctx.fill();
 
-    // Subtle bevel edge highlight
+    // Sunlit bevel edge highlight on NW & NE upper edges
     ctx.strokeStyle = tile.kind === "circuit" || tile.kind === "core-pad"
       ? pal.circuitGlow
-      : "rgba(255,255,255,0.16)";
-    ctx.lineWidth = tile.kind === "core-pad" ? 1.4 : 0.8;
+      : "rgba(255, 252, 232, 0.32)";
+    ctx.lineWidth = tile.kind === "core-pad" ? 1.5 : 1.05;
+    ctx.beginPath();
+    ctx.moveTo(x - hw, topY);
+    ctx.lineTo(x, topY - hh);
+    ctx.lineTo(x + hw, topY);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(12, 22, 38, 0.22)";
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(x - hw, topY);
+    ctx.lineTo(x, topY + hh);
+    ctx.lineTo(x + hw, topY);
     ctx.stroke();
 
     // Program Titan glowing circuit traces on top
@@ -1450,20 +1699,22 @@ export class WorldRenderer {
       else if (b.type === "built_spire") this._drawBuiltSpire(ctx, b, x, y, tw, th, pal);
       else if (b.type === "built_vault") this._drawBuiltVault(ctx, b, x, y, tw, th, pal);
       ctx.restore();
-      ctx.save();
-      ctx.font = "800 " + Math.max(9, Math.round(tw * 0.2)) + "px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      const ly = y - tw * (0.98 + b.level * 0.12);
-      ctx.fillStyle = "rgba(8, 15, 32, 0.88)";
-      ctx.beginPath();
-      ctx.roundRect(x - 17, ly - 10, 34, 14, 6);
-      ctx.fill();
-      ctx.strokeStyle = "#f7c948";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.fillStyle = "#ffe580";
-      ctx.fillText("Lv " + b.level, x, ly);
-      ctx.restore();
+      if (cfg.interactive && (isHover || isSelected)) {
+        ctx.save();
+        ctx.font = "800 " + Math.max(9, Math.round(tw * 0.2)) + "px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        const ly = y - tw * (0.98 + b.level * 0.12);
+        ctx.fillStyle = "rgba(8, 15, 32, 0.84)";
+        ctx.beginPath();
+        ctx.roundRect(x - 16, ly - 10, 32, 13, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#f7c948";
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = "#ffe580";
+        ctx.fillText("Lv " + b.level, x, ly);
+        ctx.restore();
+      }
     }
   }
 
@@ -1484,12 +1735,14 @@ export class WorldRenderer {
     if (this.raiders.length > 0 && this.mode === "island") {
       aim = Math.atan2(this.raiders[0].screenY - ty, this.raiders[0].screenX - x);
     }
+    if (this.mode === "battle") aim = -0.18;
+    const recoilPx = this.cannonRecoil * tw * 0.14;
     const barrels = lv >= 4 ? 3 : lv >= 2 ? 2 : 1;
-    const len = tw * (0.42 + lv * 0.06);
+    const len = Math.max(tw * 0.28, tw * (0.42 + lv * 0.06) - recoilPx);
     for (let i = 0; i < barrels; i++) {
       const off = (i - (barrels - 1) / 2) * 4.4;
-      const bx1 = x + Math.cos(aim + Math.PI / 2) * off;
-      const by1 = ty - 3 + Math.sin(aim + Math.PI / 2) * off;
+      const bx1 = x + Math.cos(aim + Math.PI / 2) * off - Math.cos(aim) * recoilPx * 0.5;
+      const by1 = ty - 3 + Math.sin(aim + Math.PI / 2) * off - Math.sin(aim) * recoilPx * 0.3;
       const bx2 = bx1 + Math.cos(aim) * len;
       const by2 = by1 + Math.sin(aim) * len * 0.65 - 3;
       ctx.strokeStyle = lv >= 4 ? "#ffda6b" : "#1e2736";
@@ -1499,7 +1752,9 @@ export class WorldRenderer {
       ctx.moveTo(bx1, by1);
       ctx.lineTo(bx2, by2);
       ctx.stroke();
-      if (lv >= 3) {
+      if (this.cannonRecoil > 0.55) {
+        this._drawMuzzleFlash(ctx, bx2, by2, tw * 0.16 * this.cannonRecoil, "#fff0a0");
+      } else if (lv >= 3) {
         ctx.fillStyle = "#ff8c3a";
         ctx.beginPath();
         ctx.arc(bx2, by2, 2.6, 0, Math.PI * 2);
@@ -1529,13 +1784,30 @@ export class WorldRenderer {
     ctx.lineTo(x - tw * 0.16, cy);
     ctx.closePath();
     ctx.fill();
-    if (lv >= 2) {
-      ctx.strokeStyle = lv >= 4 ? "rgba(255, 232, 128, 0.85)" : "rgba(112, 245, 255, 0.8)";
-      ctx.lineWidth = 1.7;
-      ctx.beginPath();
-      ctx.ellipse(x, cy, tw * 0.32, th * 0.24, Math.sin(this.time * 2) * 0.25, 0, Math.PI * 2);
-      ctx.stroke();
+    // Shimmering holographic hex shield dome
+    ctx.save();
+    const hexR = tw * (0.38 + lv * 0.035);
+    const hexPulse = 0.45 + 0.35 * Math.sin(this.time * 3.4);
+    ctx.strokeStyle = lv >= 4
+      ? "rgba(255, 232, 128," + hexPulse.toFixed(2) + ")"
+      : "rgba(96, 248, 255," + hexPulse.toFixed(2) + ")";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const ang = this.time * 0.8 + (k / 6) * Math.PI * 2;
+      const hx = x + Math.cos(ang) * hexR;
+      const hy = cy + Math.sin(ang) * hexR * 0.62;
+      if (k === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
     }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = lv >= 4 ? "rgba(255, 232, 128, 0.85)" : "rgba(112, 245, 255, 0.8)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, cy, tw * 0.32, th * 0.24, Math.sin(this.time * 2) * 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawBuiltHarbor(ctx, b, x, y, tw, th, pal) {
@@ -1561,6 +1833,22 @@ export class WorldRenderer {
     ctx.stroke();
     ctx.fillStyle = "#ffd859";
     ctx.fillRect(hx - 4.5, hy, 9, 8);
+    // Floating golden coins rising above Trade Harbor
+    ctx.save();
+    for (let c = 0; c < Math.min(3, lv + 1); c++) {
+      const age = (this.time * 0.55 + c * 0.33) % 1;
+      const coinX = x + Math.sin(this.time * 2.2 + c * 2.1) * tw * 0.16;
+      const coinY = cy - tw * 0.15 - age * tw * 0.42;
+      ctx.globalAlpha = Math.sin(age * Math.PI) * 0.9;
+      ctx.fillStyle = "#ffd84d";
+      ctx.beginPath();
+      ctx.ellipse(coinX, coinY, 3.2 * (0.5 + 0.5 * Math.abs(Math.cos(this.time * 5 + c))), 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fff5b8";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _drawBuiltSpire(ctx, b, x, y, tw, th, pal) {
@@ -1585,13 +1873,24 @@ export class WorldRenderer {
     ctx.beginPath();
     ctx.arc(x, topY, tw * 0.36, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#9cfaff";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x, topY);
-    ctx.lineTo(x + Math.sin(this.time * 18) * 10, topY + 9);
-    ctx.lineTo(x - Math.cos(this.time * 15) * 9, topY + 17);
-    ctx.stroke();
+    // Crackling multi-branch animated electric lightning arcs
+    ctx.save();
+    const arcCount = lv >= 3 ? 3 : 2;
+    for (let a = 0; a < arcCount; a++) {
+      const ang = this.time * 4.5 + a * ((Math.PI * 2) / arcCount);
+      const ax2 = x + Math.cos(ang) * tw * (0.28 + lv * 0.03);
+      const ay2 = topY + tw * 0.22 + Math.sin(ang) * th * 0.22;
+      const midX = (x + ax2) * 0.5 + Math.sin(this.time * 19 + a * 3.1) * 5;
+      const midY = (topY + ay2) * 0.5 + Math.cos(this.time * 16 + a * 2.3) * 3.5;
+      ctx.strokeStyle = a % 2 === 0 ? "#a8fbff" : "#ffe680";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(ax2, ay2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _drawBuiltVault(ctx, b, x, y, tw, th, pal) {
@@ -1978,25 +2277,41 @@ export class WorldRenderer {
     ctx.arc(x, lampY, tw * 0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sweeping volumetric light cone!
-    const sweepSpeed = 1.1 + Math.min(2.6, Math.log10((metrics?.tempoPerDay || 1) + 1) * 0.55);
-    const beamAngle = Math.sin(this.time * sweepSpeed) * 0.65;
-    const beamLen = tw * (this.theme === "neon" ? 2.9 : 2.1);
-    ctx.save();
-    ctx.translate(x, lampY);
-    ctx.rotate(beamAngle);
-    const bGrad = ctx.createLinearGradient(0, 0, beamLen, 0);
-    bGrad.addColorStop(0, isProgram ? "rgba(80, 245, 255, 0.58)" : "rgba(255, 242, 168, 0.55)");
-    bGrad.addColorStop(1, "rgba(255, 242, 168, 0)");
-    ctx.fillStyle = bGrad;
+    // 360-degree rotating volumetric lighthouse beam (extra dramatic at Sunset/Night!)
+    const look = this._frameLook;
+    const nightBoost = this.theme === "neon" ? 1.45 : this.theme === "sunset" ? 1.3 : look ? 1 + look.night * 0.55 + look.twilight * 0.35 : 1;
+    const sweepSpeed = 0.85 + Math.min(1.6, Math.log10((metrics?.tempoPerDay || 1) + 1) * 0.35);
+    const rot = this.time * sweepSpeed;
+    const beamLen = tw * (2.6 * nightBoost);
+
+    const halo = ctx.createRadialGradient(x, lampY, 1, x, lampY, tw * 0.45 * nightBoost);
+    halo.addColorStop(0, isProgram ? "rgba(140, 252, 255, 0.92)" : "rgba(255, 248, 196, 0.92)");
+    halo.addColorStop(1, "rgba(255, 242, 168, 0)");
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.moveTo(0, -3);
-    ctx.lineTo(beamLen, -tw * 0.42);
-    ctx.lineTo(beamLen, tw * 0.42);
-    ctx.lineTo(0, 3);
-    ctx.closePath();
+    ctx.arc(x, lampY, tw * 0.45 * nightBoost, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+
+    for (let cone = 0; cone < 2; cone++) {
+      const a = rot + cone * Math.PI;
+      const depthAlpha = (0.42 + 0.38 * Math.max(0, Math.sin(a))) * Math.min(1, 0.52 * nightBoost);
+      ctx.save();
+      ctx.translate(x, lampY);
+      ctx.rotate(a);
+      const bGrad = ctx.createLinearGradient(0, 0, beamLen, 0);
+      bGrad.addColorStop(0, isProgram ? "rgba(96, 248, 255," + depthAlpha.toFixed(2) + ")" : "rgba(255, 244, 178," + depthAlpha.toFixed(2) + ")");
+      bGrad.addColorStop(0.55, isProgram ? "rgba(60, 210, 255," + (depthAlpha * 0.42).toFixed(2) + ")" : "rgba(255, 232, 145," + (depthAlpha * 0.42).toFixed(2) + ")");
+      bGrad.addColorStop(1, "rgba(255, 242, 168, 0)");
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -2.5);
+      ctx.lineTo(beamLen, -tw * 0.46);
+      ctx.lineTo(beamLen, tw * 0.46);
+      ctx.lineTo(0, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   _drawShieldPylon(ctx, x, y, tw, th, pal) {
@@ -2546,6 +2861,19 @@ export class WorldRenderer {
         th
       );
       const dir = nextP.x >= p.x ? 1 : -1;
+      // Animated V-shaped ocean wake trail behind patrolling warship
+      ctx.save();
+      const wakeDir = -dir;
+      const wakeLen = tw * (0.72 + scale * 0.35);
+      ctx.strokeStyle = "rgba(225, 250, 255, 0.44)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(p.x + wakeDir * 6, p.y + 5);
+      ctx.lineTo(p.x + wakeDir * wakeLen, p.y + 12 + Math.sin(this.time * 4 + ship.angle) * 2);
+      ctx.moveTo(p.x + wakeDir * 6, p.y + 7);
+      ctx.lineTo(p.x + wakeDir * (wakeLen * 0.85), p.y + 2 - Math.sin(this.time * 4 + ship.angle) * 2);
+      ctx.stroke();
+      ctx.restore();
       this._drawWarshipModel(ctx, p.x, p.y, ship.type, ship.level, dir, scale);
     }
   }
@@ -2639,8 +2967,10 @@ export class WorldRenderer {
     if (fleetA?.dreadnought > 0) this._drawWarshipModel(ctx, shipSlots.dreadnought.x, shipSlots.dreadnought.y, "dreadnought", fleetA.dreadnought, 1, shipScale);
     if (fleetA?.gunboat > 0) this._drawWarshipModel(ctx, shipSlots.gunboat.x, shipSlots.gunboat.y, "gunboat", fleetA.gunboat, 1, shipScale);
 
-    if (state?.a && state.a.hp > 0 && state.a.hp / state.a.maxHp < 0.4) this._drawDamageSmoke(ctx, ax, cy - tw * 0.8, tw);
-    if (state?.b && state.b.hp > 0 && state.b.hp / state.b.maxHp < 0.4) this._drawDamageSmoke(ctx, bx, cy - tw * 0.8, tw);
+    const hpRatioA = state?.a ? state.a.hp / Math.max(1, state.a.maxHp) : 1;
+    const hpRatioB = state?.b ? state.b.hp / Math.max(1, state.b.maxHp) : 1;
+    if (state?.a && state.a.hp > 0 && hpRatioA < 0.6) this._drawDamageSmoke(ctx, ax, cy - tw * 0.75, tw, hpRatioA < 0.3 ? 2 : 1);
+    if (state?.b && state.b.hp > 0 && hpRatioB < 0.6) this._drawDamageSmoke(ctx, bx, cy - tw * 0.75, tw, hpRatioB < 0.3 ? 2 : 1);
 
     // Boss Phase 2 pulsing crimson/violet power aura + rising embers
     if (state?.bossPhase === 2) {
@@ -2885,6 +3215,59 @@ export class WorldRenderer {
           this._drawWaterSplash(ctx, ex + (fx.to === "B" ? -tw * 0.85 : tw * 0.85), cy + th * 1.35, ep, tw);
           this._drawDamageNumber(ctx, ex, cy - tw * 1.6 - ep * 32, fx.dmg, fx.crit, fx.shielded, fx.crit ? "#ffe159" : "#ff8a65");
         }
+      } else if (fx.kind === "precision_crit") {
+        const tx = fx.tx || bx;
+        const ty = fx.ty || (cy - tw * 0.8);
+        if (t < 0.35) {
+          const beamAlpha = 1 - t / 0.35;
+          ctx.save();
+          ctx.strokeStyle = "rgba(112, 248, 255," + (beamAlpha * 0.95).toFixed(2) + ")";
+          ctx.lineWidth = 7 * beamAlpha + 1.5;
+          ctx.beginPath();
+          ctx.moveTo(ax + tw * 0.9, cy - tw * 0.9);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255, 246, 178," + beamAlpha.toFixed(2) + ")";
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          this._drawMuzzleFlash(ctx, ax + tw * 0.9, cy - tw * 0.9, 22 * beamAlpha, "#fff4aa");
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 224, 96," + (1 - t).toFixed(2) + ")";
+        ctx.lineWidth = 3.2 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 10 + t * 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = "900 15px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(8, 12, 26, 0.92)";
+        ctx.strokeText("🎯 PRECISION CRIT!", tx, ty - 28 - t * 30);
+        ctx.fillStyle = "#ffe566";
+        ctx.fillText("🎯 PRECISION CRIT!", tx, ty - 28 - t * 30);
+        this._drawDamageNumber(ctx, tx, ty - 6 - t * 30, fx.dmg, true, false, "#70f8ff");
+        ctx.restore();
+      } else if (fx.kind === "drone_intercept") {
+        const tx = fx.tx || (w * 0.5);
+        const ty = fx.ty || (cy - tw * 1.4);
+        ctx.save();
+        const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, 8 + t * 38);
+        g.addColorStop(0, "rgba(255, 250, 210," + (1 - t).toFixed(2) + ")");
+        g.addColorStop(0.5, "rgba(80, 240, 255," + ((1 - t) * 0.85).toFixed(2) + ")");
+        g.addColorStop(1, "rgba(40, 180, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 8 + t * 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "900 16px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(6, 12, 28, 0.9)";
+        ctx.strokeText("+" + fx.energyGain + " ⚡ INTERCEPT!", tx, ty - 14 - t * 28);
+        ctx.fillStyle = "#70f8ff";
+        ctx.fillText("+" + fx.energyGain + " ⚡ INTERCEPT!", tx, ty - 14 - t * 28);
+        ctx.restore();
       } else if (fx.kind === "firework") {
         const cx = (fx.side === "A" ? ax : bx) + fx.offX;
         const fy = cy - tw * 1.8 + fx.offY;
@@ -2899,6 +3282,110 @@ export class WorldRenderer {
         }
         ctx.globalAlpha = 1;
       }
+    }
+
+    // Draw clickable Weak-Point Reticles on enemy island
+    for (const wp of this.battleTargets) {
+      const wx = bx + wp.ox * tw * 1.45;
+      const wy = cy + wp.oy * tw * 1.05;
+      wp.screenX = wx;
+      wp.screenY = wy;
+      const remain = Math.max(0, 1 - wp.age / wp.maxAge);
+      const pulse = 1 + 0.12 * Math.sin(this.time * 9);
+      const r = 22 * pulse;
+      ctx.save();
+      const halo = ctx.createRadialGradient(wx, wy, 2, wx, wy, r * 1.5);
+      halo.addColorStop(0, "rgba(255, 224, 96, 0.36)");
+      halo.addColorStop(0.65, "rgba(255, 68, 92, 0.24)");
+      halo.addColorStop(1, "rgba(255, 68, 92, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(wx, wy, r * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(wx, wy, r, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#ff4d6d";
+      ctx.lineWidth = 2.2;
+      for (let k = 0; k < 4; k++) {
+        const ang = this.time * 2.2 + (k * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(wx + Math.cos(ang) * (r * 0.45), wy + Math.sin(ang) * (r * 0.45));
+        ctx.lineTo(wx + Math.cos(ang) * (r * 1.25), wy + Math.sin(ang) * (r * 1.25));
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#fff5b8";
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "900 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(12, 16, 32, 0.9)";
+      ctx.beginPath();
+      ctx.roundRect(wx - 50, wy - r - 22, 100, 17, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe880";
+      ctx.fillText("TARGET LOCK · 1.75×", wx, wy - r - 10);
+      ctx.restore();
+    }
+
+    // Draw clickable incoming Boss Drones / Torpedoes
+    for (const dr of this.battleDrones) {
+      const p = clamp(dr.t, 0, 1);
+      const dx = bx + (ax - bx) * p;
+      const dy = cy - tw * 1.15 - Math.sin(p * Math.PI) * dr.arcH + Math.sin(this.time * 9 + dr.wobble) * 5;
+      dr.screenX = dx;
+      dr.screenY = dy;
+      ctx.save();
+      const trailGrad = ctx.createLinearGradient(dx + 34, dy - 4, dx, dy);
+      trailGrad.addColorStop(0, "rgba(255, 72, 100, 0)");
+      trailGrad.addColorStop(1, "rgba(255, 130, 72, 0.85)");
+      ctx.strokeStyle = trailGrad;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(dx + 34, dy - 4);
+      ctx.lineTo(dx + 4, dy);
+      ctx.stroke();
+      const ringR = 18 + 3 * Math.sin(this.time * 11);
+      ctx.strokeStyle = "rgba(112, 248, 255, 0.88)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(dx, dy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#1f293d";
+      ctx.beginPath();
+      ctx.moveTo(dx - 13, dy);
+      ctx.lineTo(dx + 6, dy - 7);
+      ctx.lineTo(dx + 11, dy);
+      ctx.lineTo(dx + 6, dy + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ff5c7c";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = "#ff4d6d";
+      ctx.beginPath();
+      ctx.arc(dx - 4, dy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "900 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(8, 16, 32, 0.9)";
+      ctx.beginPath();
+      ctx.roundRect(dx - 34, dy - ringR - 17, 68, 15, 5);
+      ctx.fill();
+      ctx.strokeStyle = "#70f8ff";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = "#8cf8ff";
+      ctx.fillText("TAP +12 ⚡", dx, dy - ringR - 6);
+      ctx.restore();
     }
 
     // Slanted storm rain streaks in Boss Phase 2
@@ -2918,16 +3405,25 @@ export class WorldRenderer {
     }
   }
 
-  _drawDamageSmoke(ctx, cx, cy, tw) {
+  _drawDamageSmoke(ctx, cx, cy, tw, level = 1) {
     ctx.save();
-    for (let i = 0; i < 5; i++) {
-      const age = (this.time * 0.75 + i * 0.2) % 1;
-      const sx = cx + Math.sin(this.time * 2 + i * 1.7) * tw * 0.6;
-      const sy = cy - age * tw * 1.7;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(40, 36, 46," + ((1 - age) * 0.45).toFixed(2) + ")" : "rgba(255, 118, 42," + ((1 - age) * 0.75).toFixed(2) + ")";
+    const plumes = level >= 2 ? 9 : 5;
+    for (let i = 0; i < plumes; i++) {
+      const age = (this.time * (0.65 + level * 0.15) + i / plumes) % 1;
+      const sx = cx + Math.sin(this.time * 2.1 + i * 1.9) * tw * (0.7 + age * 0.45);
+      const sy = cy - age * tw * (1.7 + level * 0.5);
+      ctx.fillStyle = "rgba(28, 28, 38," + ((1 - age) * (0.34 + level * 0.16)).toFixed(2) + ")";
       ctx.beginPath();
-      ctx.arc(sx, sy, i % 2 === 0 ? 7 + age * 10 : 3.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, (6 + level * 2) + age * 13, 0, Math.PI * 2);
       ctx.fill();
+      if (level >= 2 || i % 2 === 1) {
+        const emberY = cy - ((this.time * 1.3 + i * 0.27) % 1) * tw * 1.9;
+        const emberX = cx + Math.cos(this.time * 3.4 + i * 2.3) * tw * 0.9;
+        ctx.fillStyle = i % 2 === 0 ? "rgba(255, 198, 64," + ((1 - age) * 0.9).toFixed(2) + ")" : "rgba(255, 92, 36," + ((1 - age) * 0.85).toFixed(2) + ")";
+        ctx.beginPath();
+        ctx.arc(emberX, emberY, level >= 2 ? 3.2 : 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
