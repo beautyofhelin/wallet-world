@@ -1,17 +1,20 @@
-// Wallet World v2 — Application Controller, Soundscape, Progression & Active Battle Arena
+// Wallet World v3 — Application Controller, Economy, Raid Defense, 6-Stage Campaign & Live 3D Battle Arena
 import {
   isValidAddress, shortAddress, computeMetrics, generateIsland, combatStats,
-  THEMES, themeUnlocked, BADGES, freshProgress, evaluateBadges, matchupKey,
-  ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility,
+  THEMES, themeUnlocked, BADGES, freshProgress, getWalletState, evaluateBadges,
+  COMMANDER_RANKS, commanderRankFor, BUILDING_ORDER, BUILDING_DEFS, buildingCost,
+  totalBuildingLevels, passiveGoldPerSec, harborCapacity, lootMultiplier,
+  CAMPAIGN_STAGES, raidDifficultyFor,
+  ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility, battleStarsFor,
 } from "./core.js";
 import { loadCity } from "./chain.js";
 import { WorldRenderer } from "./render.js";
 import { renderPostcardCanvas, renderBattleCardCanvas, downloadCanvasPng } from "./cards.js";
 
-const STORAGE_KEY = "wallet-world-progress-v2";
+const STORAGE_KEY = "wallet-world-progress-v3";
 const HELIN_ADDRESS = "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9";
 
-// ---------- Synthesized WebAudio Soundscape (Off by default, zero external files) ----------
+// ---------- Synthesized WebAudio Soundscape (Off by default, zero external assets) ----------
 class Soundscape {
   constructor() {
     this.ctx = null;
@@ -25,19 +28,14 @@ class Soundscape {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) this.ctx = new AC();
     }
-    if (this.ctx && this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
   setEnabled(on) {
     this.enabled = !!on;
-    if (this.enabled) {
-      this._startOcean();
-    } else {
-      this._stopOcean();
-    }
+    if (this.enabled) this._startOcean();
+    else this._stopOcean();
   }
 
   _startOcean() {
@@ -50,16 +48,16 @@ class Soundscape {
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
       last = (last + 0.02 * white) / 1.02;
-      data[i] = last * 2.4;
+      data[i] = last * 2.2;
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 340;
+    filter.frequency.value = 310;
     const gain = ctx.createGain();
-    gain.gain.value = 0.032;
+    gain.gain.value = 0.04;
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
@@ -75,7 +73,7 @@ class Soundscape {
     }
   }
 
-  _tone(freq, dur, type = "sine", vol = 0.08, endFreq = null) {
+  _tone(freq, dur = 0.14, type = "sine", vol = 0.12, slideTo = null) {
     if (!this.enabled) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
@@ -84,66 +82,62 @@ class Soundscape {
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
     gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + dur);
   }
 
-  playInspect() { this._tone(587.3, 0.14, "triangle", 0.06, 783.9); }
-  playHarvest() {
-    this._tone(523.25, 0.12, "sine", 0.08);
-    setTimeout(() => this._tone(659.25, 0.14, "sine", 0.08), 65);
-    setTimeout(() => this._tone(1046.5, 0.22, "triangle", 0.07), 130);
+  coin() {
+    this._tone(660, 0.09, "triangle", 0.11, 990);
+    setTimeout(() => this._tone(990, 0.14, "triangle", 0.1, 1320), 65);
   }
-  playSalvo() { this._tone(150, 0.34, "sawtooth", 0.11, 42); }
-  playAegis() {
-    this._tone(330, 0.3, "sine", 0.08, 495);
-    setTimeout(() => this._tone(660, 0.25, "triangle", 0.06), 70);
+  build() {
+    this._tone(330, 0.1, "triangle", 0.12, 440);
+    setTimeout(() => this._tone(523, 0.12, "triangle", 0.12, 659), 75);
+    setTimeout(() => this._tone(784, 0.18, "sine", 0.11), 150);
   }
-  playStorm() {
-    this._tone(920, 0.14, "sawtooth", 0.07, 190);
-    setTimeout(() => this._tone(680, 0.22, "square", 0.06, 110), 80);
+  levelUp() {
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this._tone(f, 0.2, "triangle", 0.13), i * 85));
   }
-  playVolley() { this._tone(210, 0.16, "triangle", 0.05, 85); }
-  playVictory() {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => setTimeout(() => this._tone(n, 0.24, "triangle", 0.08), i * 110));
+  cannon() {
+    this._tone(150, 0.18, "sawtooth", 0.14, 48);
+  }
+  shield() {
+    this._tone(420, 0.22, "sine", 0.13, 840);
+  }
+  perfectBlock() {
+    this._tone(587, 0.14, "triangle", 0.15, 880);
+    setTimeout(() => this._tone(1174, 0.25, "sine", 0.15), 80);
+  }
+  storm() {
+    this._tone(880, 0.26, "sawtooth", 0.12, 180);
+  }
+  orbital() {
+    this._tone(220, 0.45, "sawtooth", 0.15, 60);
+    setTimeout(() => this._tone(880, 0.35, "triangle", 0.14, 320), 90);
+  }
+  win() {
+    [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this._tone(f, 0.24, "triangle", 0.13), i * 100));
+  }
+  lose() {
+    [330, 277, 220].forEach((f, i) => setTimeout(() => this._tone(f, 0.25, "sawtooth", 0.1), i * 130));
   }
 }
 
-// ---------- State ----------
-const sound = new Soundscape();
-let showcase = { cities: [] };
-let progress = loadProgress();
-let currentCity = null;
-let mode = "island";
-let themePreviewTimer = null;
-
-// Battle Arena State
-const cityCache = new Map();
-let battleCityA = null;
-let battleCityB = null;
-let battlePlayerSide = "A";
-let battleAuto = false;
-let battleState = null;
-let battleTimer = null;
-let lastBattleResult = null;
-
-// DOM refs
-const $ = (id) => document.getElementById(id);
-const canvas = $("world");
-const renderer = new WorldRenderer(canvas);
-
+// ---------- State & Persistence ----------
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...freshProgress(), ...JSON.parse(raw) };
-  } catch {}
-  return freshProgress();
+    if (!raw) return freshProgress();
+    const parsed = JSON.parse(raw);
+    return { ...freshProgress(), ...parsed };
+  } catch {
+    return freshProgress();
+  }
 }
 
 function saveProgress() {
@@ -152,380 +146,494 @@ function saveProgress() {
   } catch {}
 }
 
-function showToast(msg) {
+const sound = new Soundscape();
+let progress = loadProgress();
+let showcase = null;
+let cityCache = new Map();
+let currentCity = null;
+let currentMode = "island"; // "island" | "build" | "campaign" | "explore" | "battle"
+let battleState = null;
+let battleCityA = null;
+let battleCityB = null;
+let battleTimer = null;
+let autoBattle = false;
+let raidWave = 1;
+
+const $ = (id) => document.getElementById(id);
+
+const renderer = new WorldRenderer($("world"));
+
+// ---------- Helpers ----------
+function toast(msg, duration = 3000) {
   const host = $("toast-host");
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = msg;
   host.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  setTimeout(() => el.remove(), duration);
 }
 
-function setLoading(on, text = "Reading Solana mainnet…") {
-  $("loading").hidden = !on;
-  $("loading-text").textContent = text;
+function currentWalletState() {
+  const addr = currentCity ? currentCity.address : HELIN_ADDRESS;
+  const ws = getWalletState(progress, addr);
+  if (typeof ws.raidWave !== "number" || ws.raidWave < 1) ws.raidWave = 1;
+  return ws;
 }
 
-function showBanner(text, { info = false, showRecover = false } = {}) {
-  const b = $("banner");
-  b.hidden = false;
-  b.classList.toggle("info", !!info);
-  $("banner-text").textContent = text;
-  $("banner-recover").hidden = !showRecover;
-}
+function grantRewards(goldDelta, xpDelta, reason = "") {
+  const ws = currentWalletState();
+  const prevRank = commanderRankFor(ws.xp);
+  const mult = lootMultiplier(ws.buildings, ws.xp);
+  const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult) : 0;
+  ws.gold += finalGold;
+  ws.xp += Math.max(0, Math.round(xpDelta));
+  progress.xp = Math.max(progress.xp || 0, ws.xp);
 
-function hideBanner() {
-  $("banner").hidden = true;
-}
-
-function awardXp(amount, reason = "") {
-  if (!amount || amount <= 0) return;
-  const before = progress.xp;
-  progress.xp += amount;
+  const nextRank = commanderRankFor(ws.xp);
+  if (nextRank.level > prevRank.level) {
+    sound.levelUp();
+    toast("🎉 LEVEL UP! Lv " + nextRank.level + " " + nextRank.name + " — " + nextRank.perk, 4800);
+  }
+  const ev = evaluateBadges(progress, currentCity?.metrics, ws);
+  progress.badges = ev.badges;
+  for (const id of ev.newly) {
+    const b = BADGES.find((x) => x.id === id);
+    if (b) toast("🏅 Badge Unlocked: " + b.name);
+  }
   saveProgress();
-  renderProgressUI();
-  renderThemesBar();
-  if (reason) showToast("+" + amount + " XP · " + reason);
-  // Announce newly unlocked themes
-  for (const t of THEMES) {
-    if (before < t.minXp && progress.xp >= t.minXp) {
-      showToast("Theme unlocked: " + t.name + "!");
+  updateAllUI();
+  return { gold: finalGold, xp: xpDelta, reason };
+}
+
+function rebuildCurrentIslandVisuals(keepCamera = true) {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  currentCity.island = generateIsland(currentCity.address, currentCity.metrics, ws.buildings);
+  renderer.setDefenseLevels(ws.buildings.cannon, ws.buildings.harbor);
+  if (currentMode !== "battle") {
+    renderer.setIsland(currentCity.island, currentCity.metrics, { keepCamera });
+  }
+}
+
+// ---------- Renderer Raider Callbacks ----------
+renderer.onRaiderAlert = (count) => {
+  const alertEl = $("raider-alert");
+  if (count > 0 && currentMode !== "battle") {
+    const ws = currentWalletState();
+    alertEl.textContent = "☠ RAID WAVE " + ws.raidWave + "! Click red warship to fire!";
+    alertEl.hidden = false;
+  } else {
+    alertEl.hidden = true;
+  }
+};
+
+renderer.onRaiderSunk = (raider) => {
+  const ws = currentWalletState();
+  ws.raidersSunk = (ws.raidersSunk || 0) + 1;
+  ws.raidWave = (ws.raidWave || 1) + 1;
+  progress.raidersSunk = (progress.raidersSunk || 0) + 1;
+  sound.coin();
+  const r = grantRewards(raider.bountyGold, raider.bountyXp, "raider");
+  toast("☠ Raider sunk! Wave " + (ws.raidWave - 1) + " cleared: +" + r.gold + "g +" + r.xp + " XP");
+};
+
+renderer.onRaiderPillage = () => {
+  const ws = currentWalletState();
+  if (ws.harborBank >= 5) {
+    const stolen = Math.max(3, Math.min(Math.floor(ws.harborBank * 0.2), 25 - ws.buildings.bastion * 3));
+    if (stolen > 0) {
+      ws.harborBank = Math.max(0, ws.harborBank - stolen);
+      sound.cannon();
+      toast("🔥 Raider hit your coast! -" + stolen + "g uncollected harbor gold (click red ship or build Cannon Battery!)");
+      updateHarborCollectBtn();
     }
   }
-}
+};
 
-function recordVisit(city) {
-  const addr = city.address;
-  const isNew = !progress.visited.includes(addr);
-  if (isNew) {
-    progress.visited.push(addr);
-    progress.xp += 10;
-  }
-  progress.passport[addr] = {
-    address: addr,
-    name: city.label || city.metrics.archetypeTitle || shortAddress(addr),
-    archetype: city.metrics.archetype.shortName,
-    sol: Number(city.metrics.sol.toFixed(2)),
-    tier: city.metrics.tier.name,
-  };
-  const { badges, newly } = evaluateBadges(progress, city.metrics);
-  progress.badges = badges;
-  if (newly.length > 0) {
-    progress.xp += newly.length * 10;
-    const names = newly.map((id) => BADGES.find((b) => b.id === id)?.name || id).join(", ");
-    showToast("Badge unlocked: " + names + "!");
-  }
-  saveProgress();
-  renderProgressUI();
-  renderThemesBar();
-}
-
-function buildCityObject(address, res) {
+// ---------- City Loading (Real Solana Mainnet RPC + Showcase Fallback) ----------
+async function getOrLoadCity(address, customRpc = "") {
+  const key = address + (customRpc ? "|" + customRpc : "");
+  if (cityCache.has(key)) return cityCache.get(key);
+  const res = await loadCity(address, showcase, { rpc: customRpc || undefined });
   const metrics = computeMetrics(res.snapshot);
   const island = generateIsland(address, metrics);
   const city = {
     address,
-    snapshot: res.snapshot,
-    cached: !!res.cached,
-    reason: res.reason || null,
     label: res.label || null,
     sub: res.sub || null,
+    cached: !!res.cached,
+    snapshot: res.snapshot,
     metrics,
     island,
   };
-  cityCache.set(address, city);
+  cityCache.set(key, city);
   return city;
 }
 
-// Clear stale island state cleanly on failed lookup (Fixes Bug #3!)
-function clearStaleCityView(failedAddr, errMsg) {
-  currentCity = null;
-  renderer.island = null;
-  renderer.metrics = null;
-  $("inspector").hidden = true;
-  $("stage-tier").textContent = "Error";
-  $("stage-kind").textContent = "Lookup Failed";
-  $("stage-name").textContent = "Address could not be loaded";
-  $("stage-addr").textContent = failedAddr ? shortAddress(failedAddr) : "";
-  $("city-heading").textContent = "No City Loaded";
-  $("arch-badge").textContent = "—";
-  $("metrics-grid").innerHTML = "";
-  $("combat-bars").innerHTML = "";
-  $("city-note").textContent = errMsg;
-  showBanner(errMsg, { info: false, showRecover: true });
-}
-
-async function openCity(address, { updateUrl = true } = {}) {
-  const trimmed = String(address || "").trim();
-  $("addr-input").value = trimmed;
-  if (!isValidAddress(trimmed)) {
-    clearStaleCityView(trimmed, "That does not look like a valid Solana public address (Base58, 32 bytes).");
-    return null;
-  }
-
-  hideBanner();
-  setLoading(true, "Reading live Solana mainnet…");
-  const customRpc = $("rpc-input").value.trim();
-
+async function openCity(address, customRpc = "") {
+  $("loading").hidden = false;
+  $("loading-text").textContent = "Reading Solana mainnet…";
+  $("banner").hidden = true;
   try {
-    const res = await loadCity(trimmed, showcase, {
-      rpc: customRpc || undefined,
-      includeTokens: true,
-    });
-    const city = buildCityObject(trimmed, res);
+    const city = await getOrLoadCity(address, customRpc);
     currentCity = city;
-    if (mode === "island") {
-      renderer.setIsland(city.island, city.metrics);
-    }
-    renderCityUI(city);
-    recordVisit(city);
+    const ws = currentWalletState();
+    city.island = generateIsland(city.address, city.metrics, ws.buildings);
 
+    if (!progress.visited.includes(city.address)) progress.visited.push(city.address);
+    progress.passport[city.address] = {
+      label: city.label || shortAddress(city.address),
+      score: city.metrics.score,
+      sol: city.metrics.sol,
+    };
+    const ev = evaluateBadges(progress, city.metrics, ws);
+    progress.badges = ev.badges;
+    saveProgress();
+
+    $("addr-input").value = city.address;
+    renderer.setDefenseLevels(ws.buildings.cannon, ws.buildings.harbor);
+    renderer.setIsland(city.island, city.metrics, { keepCamera: false });
+
+    const srcEl = $("source-pill");
     if (city.cached) {
-      showBanner("Public RPC is busy — showing verified cached mainnet snapshot (slot " + city.snapshot.slot + ").", { info: true });
+      srcEl.textContent = "Cached mainnet snapshot · slot " + city.metrics.slot;
+    } else {
+      srcEl.textContent = "Live Solana mainnet · slot " + city.metrics.slot;
     }
-    if (updateUrl && typeof history !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("wallet", trimmed);
-      history.replaceState(null, "", url.toString());
-    }
-    return city;
-  } catch (e) {
-    clearStaleCityView(trimmed, "Could not load " + shortAddress(trimmed) + ": " + (e.message || "RPC unavailable"));
-    return null;
+
+    updateAllUI();
+  } catch (err) {
+    $("banner").hidden = false;
+    $("banner-text").textContent = "Could not load that Solana address (" + (err?.message || "RPC busy") + ").";
+    $("banner-recover").hidden = false;
   } finally {
-    setLoading(false);
-  }
-}
-
-function renderCityUI(city) {
-  const m = city.metrics;
-  const stats = combatStats(m);
-  const displayName = city.label || m.archetypeTitle || shortAddress(city.address);
-
-  $("stage-tier").textContent = m.tier.name;
-  $("stage-kind").textContent = m.accountKindLabel;
-  $("stage-name").textContent = displayName;
-  $("stage-addr").textContent = shortAddress(city.address);
-
-  $("city-heading").textContent = displayName;
-  $("arch-badge").textContent = m.archetype.shortName;
-  $("source-pill").textContent = city.cached
-    ? "Cached mainnet · slot " + (city.snapshot.slot || "—")
-    : "Live Solana mainnet · slot " + (city.snapshot.slot || "—");
-
-  $("tp-cur").textContent = m.tier.name + " (" + m.score + "/100)";
-  $("tp-next").textContent = m.tier.next ? "Next: " + m.tier.next.name : "Max tier";
-  $("tp-fill").style.width = Math.round(m.tier.progress * 100) + "%";
-
-  const metricsHtml = [
-    { k: "SOL Balance", v: m.sol.toFixed(m.sol >= 10 ? 2 : 4) + " SOL", s: m.accountKindLabel },
-    { k: "Recent Txs", v: String(m.txCount), s: m.succeeded + " ok · " + m.failed + " failed" },
-    { k: "On-Chain Tempo", v: m.tempoDisplay, s: m.tempoDetail || "Measured from recent txs" },
-    {
-      k: m.tokenCount != null ? "SPL Tokens" : "Clean Execution",
-      v: m.tokenCount != null ? String(m.tokenCount) + " active" : Math.round(m.successRate * 100) + "%",
-      s: m.tokenCount != null ? Math.round(m.successRate * 100) + "% tx success" : "Drives Aegis Shield pylons",
-    },
-  ]
-    .map(
-      (item) =>
-        '<div class="metric-box"><span>' + item.k + "</span><strong>" + item.v + "</strong><small>" + item.s + "</small></div>",
-    )
-    .join("");
-  $("metrics-grid").innerHTML = metricsHtml;
-
-  const bars = [
-    ["HP", stats.hp, 450],
-    ["Attack", stats.atk, 65],
-    ["Defense", stats.def, 55],
-    ["Speed", stats.spd, 60],
-  ];
-  $("combat-bars").innerHTML = bars
-    .map(([label, val, max]) => {
-      const pct = Math.min(100, Math.round((val / max) * 100));
-      return (
-        '<div class="cb-row"><span>' + label + '</span><div class="cb-track"><div class="cb-fill" style="width:' + pct + '%"></div></div><strong>' + val + "</strong></div>"
-      );
-    })
-    .join("");
-
-  $("city-note").textContent = city.sub || m.archetype.tagline;
-}
-
-function renderProgressUI() {
-  $("xp-pill").textContent = progress.xp + " XP";
-  $("xp-detail").textContent = progress.xp + " XP";
-  const nextTheme = THEMES.find((t) => progress.xp < t.minXp);
-  if (nextTheme) {
-    $("xp-next").textContent = nextTheme.name + " at " + nextTheme.minXp + " XP";
-    $("xp-fill").style.width = Math.min(100, Math.round((progress.xp / nextTheme.minXp) * 100)) + "%";
-  } else {
-    $("xp-next").textContent = "All themes unlocked!";
-    $("xp-fill").style.width = "100%";
-  }
-
-  const earned = new Set(progress.badges || []);
-  $("badge-count").textContent = earned.size + " / " + BADGES.length;
-  $("badges-grid").innerHTML = BADGES.map((b) => {
-    const ok = earned.has(b.id);
-    return (
-      '<div class="badge' + (ok ? " earned" : "") + '"><strong>' + (ok ? "★ " : "☆ ") + b.name + "</strong><span>" + b.desc + "</span></div>"
-    );
-  }).join("");
-
-  // City Passport
-  const entries = Object.values(progress.passport || {});
-  $("passport-count").textContent = entries.length + " scouted";
-  if (!entries.length) {
-    $("passport-list").innerHTML = '<p class="muted small-copy">Visit islands to stamp your Passport.</p>';
-  } else {
-    $("passport-list").innerHTML = entries
-      .slice(-8)
-      .reverse()
-      .map(
-        (e) =>
-          '<button class="passport-item" data-addr="' + e.address + '"><span><strong>' + e.name + "</strong><small>" + e.archetype + " · " + e.sol + ' SOL</small></span><span class="mono">' + shortAddress(e.address) + "</span></button>",
-      )
-      .join("");
-    $("passport-list").querySelectorAll(".passport-item").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        setMode("island");
-        openCity(btn.dataset.addr);
-      });
-    });
-  }
-}
-
-function renderThemesBar() {
-  const bar = $("theme-bar");
-  bar.innerHTML = THEMES.map((t) => {
-    const unlocked = themeUnlocked(t.id, progress.xp);
-    const active = renderer.theme === t.id;
-    return (
-      '<button class="btn small theme-btn' + (active ? " active" : "") + '" data-theme="' + t.id + '">' +
-      t.name + (unlocked ? "" : " 🔒 " + t.minXp + " XP") + "</button>"
-    );
-  }).join("");
-
-  bar.querySelectorAll(".theme-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.theme;
-      const t = THEMES.find((x) => x.id === id);
-      if (themeUnlocked(id, progress.xp)) {
-        clearTimeout(themePreviewTimer);
-        renderer.setTheme(id);
-        progress.theme = id;
-        saveProgress();
-        renderThemesBar();
-      } else {
-        // 8-second live preview for locked themes
-        clearTimeout(themePreviewTimer);
-        const prev = progress.theme;
-        renderer.setTheme(id);
-        renderThemesBar();
-        showToast("Previewing " + t.name + " (8s) — earn " + t.minXp + " XP to unlock permanently!");
-        themePreviewTimer = setTimeout(() => {
-          renderer.setTheme(themeUnlocked(prev, progress.xp) ? prev : "day");
-          renderThemesBar();
-        }, 8000);
-      }
-    });
-  });
-}
-
-function renderExploreAndLeaderboard() {
-  const cities = showcase.cities || [];
-  const enriched = cities.map((c) => {
-    const m = computeMetrics(c);
-    const s = combatStats(m);
-    return { c, m, s };
-  });
-
-  $("explore-list").innerHTML = enriched
-    .map(
-      ({ c, m }) =>
-        '<div class="city-item"><div><strong>' + c.label + "</strong><small>" + m.archetype.shortName + " · " + m.sol.toFixed(m.sol >= 10 ? 1 : 3) + " SOL · " + m.tempoDisplay + '</small></div><button class="btn small primary" data-visit="' + c.address + '">Visit</button></div>',
-    )
-    .join("");
-
-  $("explore-list").querySelectorAll("[data-visit]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setMode("island");
-      openCity(btn.dataset.visit);
-    });
-  });
-
-  const ranked = [...enriched].sort((a, b) => b.s.power - a.s.power);
-  $("leaderboard").innerHTML = ranked
-    .map(
-      ({ c, m, s }, idx) =>
-        '<div class="lb-row"><span class="lb-rank">#' + (idx + 1) + '</span><span style="flex:1"><strong>' + c.label + "</strong> <small class='muted'>" + m.archetype.shortName + "</small></span><strong>" + s.power + " PWR</strong></div>",
-    )
-    .join("");
-
-  // Populate explicit Battle Arena City A & City B dropdowns
-  const opts = cities
-    .map((c) => '<option value="' + c.address + '">' + c.label + " (" + shortAddress(c.address) + ")</option>")
-    .join("");
-  $("select-a").innerHTML = opts;
-  $("select-b").innerHTML = opts;
-  if (cities.length >= 2) {
-    $("select-a").value = cities[0].address;
-    $("select-b").value = cities[1].address;
+    $("loading").hidden = true;
   }
 }
 
 // ---------- Mode Switching ----------
-function setMode(nextMode) {
-  mode = nextMode;
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
-  $("pane-island").hidden = mode !== "island";
-  $("pane-explore").hidden = mode !== "explore";
-  $("pane-battle").hidden = mode !== "battle";
-
-  const isBattle = mode === "battle";
-  $("island-controls").hidden = isBattle;
-  $("battle-controls").hidden = !isBattle;
-  $("stage-title").hidden = isBattle;
-  $("battle-hud").hidden = !isBattle;
-  $("inspector").hidden = true;
-  $("victory").hidden = true;
-
-  if (isBattle) {
-    $("stage-tip").innerHTML = "Battle tip: pick <strong>Fight as A</strong> or <strong>B</strong>, press <strong>Start Battle</strong>, then trigger abilities with buttons or keys <strong>1 / 2 / 3</strong>!";
-    prepareBattlePreview();
-  } else {
+function setMode(mode) {
+  if (currentMode === "battle" && mode !== "battle") {
     stopBattleLoop();
-    $("stage-tip").innerHTML = "Tip: click any building, pier or bridge to inspect its on-chain stat. Catch golden glowing cargo ships for +15 XP. Press <strong>R</strong> to reset view.";
-    if (currentCity) renderer.setIsland(currentCity.island, currentCity.metrics);
+    $("battle-hud").hidden = true;
+    $("telegraph-banner").hidden = true;
+    $("battle-controls").hidden = true;
+    $("battle-log-card").hidden = true;
+    $("victory").hidden = true;
+    $("island-controls").hidden = false;
+    $("stage-title").hidden = false;
+    if (currentCity) {
+      rebuildCurrentIslandVisuals(false);
+    }
+  }
+  currentMode = mode;
+
+  document.querySelectorAll(".tab").forEach((t) => {
+    const active = t.dataset.mode === (mode === "battle" ? "campaign" : mode);
+    t.classList.toggle("active", active);
+  });
+
+  $("pane-island").hidden = mode !== "island";
+  $("pane-build").hidden = mode !== "build";
+  $("pane-campaign").hidden = mode !== "campaign" && mode !== "battle";
+  $("pane-explore").hidden = mode !== "explore";
+
+  updateHarborCollectBtn();
+  updateObjectiveNudge();
+}
+
+// ---------- Build & Upgrade Logic ----------
+function upgradeBuilding(id) {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  const def = BUILDING_DEFS[id];
+  const curLv = ws.buildings[id] || 0;
+  const rank = commanderRankFor(ws.xp);
+  if (curLv >= def.maxLevel) return;
+  if (curLv >= rank.maxBuildingLv) {
+    toast("Reach Commander Lv " + (rank.level + 1) + " to unlock Lv " + (curLv + 1) + " buildings!");
+    return;
+  }
+  const cost = buildingCost(id, curLv);
+  if (ws.gold < cost) {
+    toast("Need " + cost + "g! Harvest ships, sink raiders, or collect Harbor Gold.");
+    return;
+  }
+  ws.gold -= cost;
+  ws.buildings[id] = curLv + 1;
+  sound.build();
+
+  rebuildCurrentIslandVisuals(true);
+  renderer.triggerBuildEffect(id, def.name + " Lv " + (curLv + 1) + "!");
+
+  const ev = evaluateBadges(progress, currentCity.metrics, ws);
+  progress.badges = ev.badges;
+  saveProgress();
+
+  toast("🔨 Built " + def.name + " Lv " + (curLv + 1) + "! (" + def.shortEffect + ")");
+  updateAllUI();
+}
+
+// ---------- UI Rendering ----------
+function updateHarborCollectBtn() {
+  const btn = $("collect-gold-btn");
+  if (!currentCity || currentMode === "battle") {
+    btn.hidden = true;
+    return;
+  }
+  const ws = currentWalletState();
+  const amt = Math.floor(ws.harborBank || 0);
+  if (amt >= 1) {
+    $("collect-gold-amt").textContent = "+" + amt + "g";
+    btn.hidden = false;
+  } else {
+    btn.hidden = true;
   }
 }
 
-// ---------- Active Tactical Battle Arena ----------
-async function resolveCityForBattle(address) {
-  if (cityCache.has(address)) return cityCache.get(address);
-  const res = await loadCity(address, showcase, { rpc: $("rpc-input").value.trim() || undefined });
-  return buildCityObject(address, res);
-}
+function updateObjectiveNudge() {
+  const el = $("stage-tip");
+  if (!currentCity) return;
+  if (currentMode === "battle") {
+    el.innerHTML = "Battle Controls: Press <strong>1</strong> Salvo · <strong>2</strong> Aegis Shield (hit during red warning for <strong>PERFECT BLOCK +25⚡</strong>!) · <strong>3</strong> Storm · <strong>4</strong> Orbital Ult.";
+    return;
+  }
+  const ws = currentWalletState();
+  const totalLv = totalBuildingLevels(ws.buildings);
+  const rank = commanderRankFor(ws.xp);
+  const s1 = ws.campaignStars["stage-1"] || 0;
+  const s5 = ws.campaignStars["stage-5"] || 0;
+  const s6 = ws.campaignStars["stage-6"] || 0;
 
-async function prepareBattlePreview() {
-  const addrA = $("select-a").value || HELIN_ADDRESS;
-  const addrB = $("select-b").value || (showcase.cities[1]?.address || HELIN_ADDRESS);
-  setLoading(true, "Preparing Battle Arena…");
-  try {
-    const [ca, cb] = await Promise.all([resolveCityForBattle(addrA), resolveCityForBattle(addrB)]);
-    battleCityA = ca;
-    battleCityB = cb;
-    battleState = createBattleState(ca, cb, { playerSide: battlePlayerSide, autoBattle: battleAuto });
-    renderer.setBattle(ca, cb, battleState);
-    updateBattleHud();
-  } catch (e) {
-    showToast("Could not prepare battle: " + (e.message || "RPC error"));
-  } finally {
-    setLoading(false);
+  if (totalLv === 0) {
+    el.innerHTML = "Next goal: Open <strong>Build</strong> to place your first <strong>Cannon Battery</strong> (auto-fires at red raiders!) or <strong>Trade Harbor</strong> (passive Gold!).";
+  } else if (s1 === 0) {
+    el.innerHTML = "Next goal: Open <strong>Campaign</strong> and launch <strong>Stage 1: Percolator Outpost</strong> to earn your first Victory &amp; Boss Bounty!";
+  } else if (rank.level < 3) {
+    el.innerHTML = "Next goal: Push to <strong>Commander Lv 3 (300 XP)</strong> to unlock the <strong>Solar Orbital Ultimate [4]</strong> &amp; Lv 4 structures!";
+  } else if (s5 === 0) {
+    el.innerHTML = "Next goal: Upgrade Cannon &amp; Bastion to Lv 4+ and challenge <strong>Stage 5: toly.sol Whale Palace</strong>!";
+  } else if (s6 === 0) {
+    el.innerHTML = "Final goal: Max your fortress and conquer <strong>Stage 6: Jupiter v6 Titan Citadel</strong>!";
+  } else {
+    el.innerHTML = "Solana Conqueror! Raid any custom wallet in <strong>Raid &amp; Explore</strong> or download your upgraded <strong>Postcard</strong>!";
   }
 }
 
+function updateAllUI() {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  const rank = commanderRankFor(ws.xp);
+  const stats = combatStats(currentCity.metrics, ws.buildings, { xp: ws.xp });
+
+  // Topbar pills
+  $("gold-pill").textContent = "🪙 " + ws.gold + "g";
+  $("xp-pill-text").textContent = "Lv " + rank.level + " · " + ws.xp + " XP";
+  $("mini-xp-fill").style.width = Math.round(rank.progress * 100) + "%";
+  $("power-pill").textContent = "⚔ " + stats.power;
+
+  // Build affordable badge
+  let affordable = 0;
+  for (const id of BUILDING_ORDER) {
+    const lv = ws.buildings[id] || 0;
+    const cost = buildingCost(id, lv);
+    if (cost != null && lv < rank.maxBuildingLv && ws.gold >= cost) affordable++;
+  }
+  const bb = $("build-badge");
+  bb.textContent = String(affordable);
+  bb.hidden = affordable === 0;
+
+  // Campaign star badge
+  const totalStars = Object.values(ws.campaignStars || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+  $("campaign-badge").textContent = totalStars + "★";
+
+  // Stage Title
+  $("stage-tier").textContent = currentCity.metrics.tier.name;
+  $("stage-name").textContent = currentCity.label || currentCity.metrics.archetype.name;
+  $("stage-addr").textContent = shortAddress(currentCity.address);
+
+  // Theme bar
+  const themeBar = $("theme-bar");
+  themeBar.innerHTML = "";
+  for (const t of THEMES) {
+    const unlocked = themeUnlocked(t.id, ws.xp);
+    const btn = document.createElement("button");
+    btn.className = "btn small theme-btn" + (progress.theme === t.id ? " active" : "");
+    btn.disabled = !unlocked;
+    btn.textContent = unlocked ? t.name : t.name + " 🔒 " + t.minXp + " XP";
+    btn.addEventListener("click", () => {
+      if (!unlocked) return;
+      progress.theme = t.id;
+      renderer.setTheme(t.id);
+      saveProgress();
+      updateAllUI();
+    });
+    themeBar.appendChild(btn);
+  }
+
+  // City Overview pane
+  $("city-heading").textContent = currentCity.label || shortAddress(currentCity.address);
+  $("arch-badge").textContent = currentCity.metrics.archetype.name;
+  $("tp-cur").textContent = currentCity.metrics.tier.name + " (" + currentCity.metrics.score + "/100)";
+  $("tp-next").textContent = currentCity.metrics.tier.next ? "Next: " + currentCity.metrics.tier.next.name : "Max Tier";
+  $("tp-fill").style.width = Math.round(currentCity.metrics.tier.progress * 100) + "%";
+
+  const solStr = currentCity.metrics.sol >= 100 ? currentCity.metrics.sol.toFixed(1) : currentCity.metrics.sol.toFixed(3);
+  $("metrics-grid").innerHTML =
+    '<div class="metric-box"><small>SOL Balance</small><strong>' + solStr + ' SOL</strong><span>' + currentCity.metrics.accountLabel + '</span></div>' +
+    '<div class="metric-box"><small>Recent Txs</small><strong>' + currentCity.metrics.txCount + '</strong><span>' + currentCity.metrics.ok + ' ok · ' + currentCity.metrics.failed + ' failed</span></div>' +
+    '<div class="metric-box"><small>Structures Built</small><strong>' + totalBuildingLevels(ws.buildings) + ' / 25 Lv</strong><span>Auto-defends &amp; boosts stats</span></div>' +
+    '<div class="metric-box"><small>Defense Wave</small><strong>Wave ' + ws.raidWave + '</strong><span>' + (ws.raidersSunk || 0) + ' raiders sunk</span></div>';
+
+  const bars = [
+    { label: "HP", val: stats.hp, max: 1400 },
+    { label: "ATK", val: stats.atk, max: 320 },
+    { label: "DEF", val: stats.def, max: 200 },
+    { label: "PWR", val: stats.power, max: 1800 },
+  ];
+  $("combat-bars").innerHTML = bars
+    .map(
+      (b) =>
+        '<div class="cbar-row"><span>' + b.label + '</span><div class="cbar-track"><div class="cbar-fill" style="width:' +
+        Math.min(100, Math.round((b.val / b.max) * 100)) + '%"></div></div><span class="cbar-val">' + b.val + '</span></div>'
+    )
+    .join("");
+  $("city-note").textContent = currentCity.sub || "Base stats come from live Solana mainnet; upgrade structures in Build to multiply your fleet power.";
+
+  // Commander Rank & Badges
+  $("xp-detail").textContent = "Lv " + rank.level + " " + rank.name + " (" + ws.xp + " XP)";
+  $("xp-next").textContent = rank.next ? "Lv " + rank.next.level + " at " + rank.next.minXp + " XP" : "MAX RANK";
+  $("xp-fill").style.width = Math.round(rank.progress * 100) + "%";
+  $("rank-perk").textContent = "Active Perk: " + rank.perk;
+  $("badge-count").textContent = (progress.badges || []).length + " / " + BADGES.length;
+
+  const haveBadges = new Set(progress.badges || []);
+  $("badges-grid").innerHTML = BADGES.map(
+    (b) =>
+      '<div class="badge-item' + (haveBadges.has(b.id) ? " earned" : "") + '"><strong>' +
+      (haveBadges.has(b.id) ? "★ " : "○ ") + b.name + '</strong><span>' + b.desc + '</span></div>'
+  ).join("");
+
+  // Build & Upgrade Pane
+  $("build-gold-display").textContent = "🪙 " + ws.gold + "g";
+  $("build-cap-note").textContent =
+    "Commander Lv " + rank.level + " unlocks structures up to Lv " + rank.maxBuildingLv + ". Every build appears live on your island!";
+  $("passive-rate").textContent = passiveGoldPerSec(ws.buildings, ws.xp).toFixed(1) + "g/sec";
+  $("loot-mult").textContent = lootMultiplier(ws.buildings, ws.xp).toFixed(2) + "×";
+
+  const buildList = $("build-list");
+  buildList.innerHTML = "";
+  for (const id of BUILDING_ORDER) {
+    const def = BUILDING_DEFS[id];
+    const lv = ws.buildings[id] || 0;
+    const cost = buildingCost(id, lv);
+    const capped = lv >= rank.maxBuildingLv && lv < def.maxLevel;
+    const canAfford = cost != null && !capped && ws.gold >= cost;
+
+    const card = document.createElement("div");
+    card.className = "build-card" + (canAfford ? " can-afford" : "");
+    const pips = Array.from({ length: 5 }, (_, i) => '<span class="pip' + (i < lv ? " on" : "") + '"></span>').join("");
+    const effectLine = lv > 0 ? def.effectAt(lv) : "Not built yet · Next: " + def.shortEffect;
+
+    card.innerHTML =
+      '<div class="build-top">' +
+        '<span class="build-title">' + def.icon + ' ' + def.name + ' <span class="muted">Lv ' + lv + '/5</span></span>' +
+        '<span class="pips">' + pips + '</span>' +
+      '</div>' +
+      '<div class="build-effect">' + effectLine + '</div>' +
+      '<div class="build-foot">' +
+        '<span class="build-role">' + def.role + '</span>' +
+        '<button class="btn small ' + (canAfford ? "gold" : "") + '" data-build="' + id + '"' + (cost == null || capped || !canAfford ? " disabled" : "") + '>' +
+          (cost == null ? "MAX LV" : capped ? "Need Cmd Lv " + (rank.level + 1) : (lv === 0 ? "Build · " : "Upgrade · ") + cost + "g") +
+        '</button>' +
+      '</div>';
+
+    card.querySelector("button")?.addEventListener("click", () => upgradeBuilding(id));
+    buildList.appendChild(card);
+  }
+
+  // Campaign Pane
+  const clearedCount = CAMPAIGN_STAGES.filter((s) => (ws.campaignStars[s.id] || 0) > 0).length;
+  $("campaign-summary").textContent = clearedCount + " / " + CAMPAIGN_STAGES.length + " · " + totalStars + " / 18 ★";
+  $("campaign-fill").style.width = Math.round((totalStars / 18) * 100) + "%";
+
+  const campList = $("campaign-list");
+  campList.innerHTML = "";
+  for (const st of CAMPAIGN_STAGES) {
+    const earned = ws.campaignStars[st.id] || 0;
+    const ratio = stats.power / st.recommendedPower;
+    const pwrClass = ratio >= 0.92 ? "ready" : ratio >= 0.65 ? "tough" : "danger";
+    const pwrLabel = ratio >= 0.92 ? "READY" : ratio >= 0.65 ? "TOUGH" : "DANGER · " + st.recommendedPower + " PWR";
+
+    const card = document.createElement("div");
+    card.className = "stage-card" + (st.isBoss ? " boss" : "") + (earned > 0 ? " cleared" : "");
+    card.innerHTML =
+      '<div class="stage-top">' +
+        '<strong>' + st.stage + '. ' + st.name + '</strong>' +
+        '<span class="stage-stars">' + "★".repeat(earned) + "☆".repeat(3 - earned) + '</span>' +
+      '</div>' +
+      '<div class="stage-meta">' +
+        '<span class="diff-tag' + (st.isBoss ? " boss" : "") + '">' + st.difficulty + '</span>' +
+        '<span class="pwr-tag ' + pwrClass + '">' + pwrLabel + '</span>' +
+        '<span>HP ' + st.bossProfile.hp + '</span>' +
+      '</div>' +
+      '<div class="stage-foot">' +
+        '<span class="stage-reward">Loot: ' + st.rewardGold + 'g · ' + st.rewardXp + ' XP</span>' +
+        '<button class="btn small ' + (st.isBoss ? "danger" : "primary") + '">Launch Raid</button>' +
+      '</div>';
+
+    card.querySelector("button").addEventListener("click", () => startCampaignStage(st));
+    campList.appendChild(card);
+  }
+
+  // Explore & Leaderboard Pane
+  renderExploreAndLeaderboard();
+  updateHarborCollectBtn();
+  updateObjectiveNudge();
+}
+
+function renderExploreAndLeaderboard() {
+  if (!showcase || !Array.isArray(showcase.cities)) return;
+  const exList = $("explore-list");
+  exList.innerHTML = "";
+  const lbRows = [];
+
+  for (const c of showcase.cities) {
+    const m = computeMetrics(c);
+    const diff = raidDifficultyFor(m);
+    const st = combatStats(m, null, { scaleAsRaidBoss: true });
+    lbRows.push({ label: c.label, sol: m.sol, power: st.power, diff: diff.label });
+
+    const row = document.createElement("div");
+    row.className = "city-row";
+    row.innerHTML =
+      '<div class="city-row-info">' +
+        '<strong>' + c.label + '</strong>' +
+        '<small>' + m.sol.toFixed(m.sol >= 10 ? 1 : 2) + ' SOL · ' + diff.label + ' (' + st.power + ' PWR)</small>' +
+      '</div>' +
+      '<div class="city-row-btns">' +
+        '<button class="btn small">Visit</button>' +
+        '<button class="btn small ' + (diff.color === "boss" ? "danger" : "primary") + '">Raid</button>' +
+      '</div>';
+    const [visitBtn, raidBtn] = row.querySelectorAll("button");
+    visitBtn.addEventListener("click", () => {
+      setMode("island");
+      openCity(c.address);
+    });
+    raidBtn.addEventListener("click", () => startCustomRaid(c.address));
+    exList.appendChild(row);
+  }
+
+  lbRows.sort((a, b) => b.power - a.power);
+  $("leaderboard").innerHTML = lbRows
+    .map(
+      (r, i) =>
+        '<div class="lb-row"><span><strong>#' + (i + 1) + '</strong> ' + r.label + '</span><span class="muted">' + r.diff + ' · ⚔ ' + r.power + '</span></div>'
+    )
+    .join("");
+}
+
+// ---------- Live 3D Tactical Naval Battle Arena ----------
 function stopBattleLoop() {
   if (battleTimer) {
     clearInterval(battleTimer);
@@ -533,170 +641,279 @@ function stopBattleLoop() {
   }
 }
 
-function updateBattleHud() {
-  if (!battleState) return;
-  const { a, b, playerSide, over } = battleState;
-  $("bh-name-a").textContent = a.name;
-  $("bh-name-b").textContent = b.name;
-  $("bh-you-a").hidden = playerSide !== "A";
-  $("bh-you-b").hidden = playerSide !== "B";
-  $("bh-hp-a").style.width = Math.max(0, Math.round((a.hp / a.maxHp) * 100)) + "%";
-  $("bh-hp-b").style.width = Math.max(0, Math.round((b.hp / b.maxHp) * 100)) + "%";
-  $("bh-hptext-a").textContent = a.hp + " / " + a.maxHp + " HP" + (a.shieldTurns > 0 ? " 🛡" : "");
-  $("bh-hptext-b").textContent = b.hp + " / " + b.maxHp + " HP" + (b.shieldTurns > 0 ? " 🛡" : "");
-  $("bh-en-a").textContent = "⚡ " + a.energy;
-  $("bh-en-b").textContent = "⚡ " + b.energy;
-  $("battle-round-lbl").textContent = over ? "Finished" : "Round " + battleState.round;
-
-  const playerActor = playerSide === "A" ? a : b;
-  const canAct = !!battleTimer && !over && !battleAuto;
-  $("ab-salvo").disabled = !canAct || playerActor.energy < ABILITY_DEFS.salvo.cost;
-  $("ab-aegis").disabled = !canAct || playerActor.energy < ABILITY_DEFS.aegis.cost;
-  $("ab-storm").disabled = !canAct || playerActor.energy < ABILITY_DEFS.storm.cost;
+async function startCampaignStage(stage) {
+  if (!currentCity) return;
+  $("loading").hidden = false;
+  $("loading-text").textContent = "Scouting " + stage.name + "…";
+  try {
+    const enemyCity = await getOrLoadCity(stage.address);
+    launchBattle(currentCity, enemyCity, { campaignStage: stage, bossProfile: stage.bossProfile });
+  } catch (e) {
+    toast("Could not load stage target: " + (e?.message || "RPC error"));
+  } finally {
+    $("loading").hidden = true;
+  }
 }
 
-function appendBattleLog(ev) {
-  const logEl = $("battle-log");
-  const line = document.createElement("div");
-  line.className = "log-line " + (ev.kind || "volley");
-  line.textContent = "R" + ev.round + " · " + ev.text;
-  logEl.appendChild(line);
-  logEl.scrollTop = logEl.scrollHeight;
+async function startCustomRaid(targetAddress) {
+  if (!currentCity) return;
+  if (!isValidAddress(targetAddress)) {
+    toast("Paste a valid Base58 Solana public address to raid.");
+    return;
+  }
+  $("loading").hidden = false;
+  $("loading-text").textContent = "Scouting target Solana island…";
+  try {
+    const enemyCity = await getOrLoadCity(targetAddress.trim());
+    launchBattle(currentCity, enemyCity, { scaleAsRaidBoss: true });
+  } catch (e) {
+    toast("Could not scout that wallet: " + (e?.message || "RPC busy"));
+  } finally {
+    $("loading").hidden = true;
+  }
+}
+
+function launchBattle(cityA, cityB, options = {}) {
+  stopBattleLoop();
+  const ws = currentWalletState();
+  const playerIsland = generateIsland(cityA.address, cityA.metrics, ws.buildings);
+  battleCityA = { ...cityA, island: playerIsland };
+  battleCityB = cityB;
+
+  battleState = createBattleState(battleCityA, battleCityB, {
+    buildingsA: ws.buildings,
+    xpA: ws.xp,
+    campaignStage: options.campaignStage || null,
+    bossProfile: options.bossProfile || null,
+    scaleAsRaidBoss: !!options.scaleAsRaidBoss,
+  });
+
+  currentMode = "battle";
+  setMode("battle");
+
+  $("stage-title").hidden = true;
+  $("collect-gold-btn").hidden = true;
+  $("raider-alert").hidden = true;
+  $("island-controls").hidden = true;
+  $("battle-controls").hidden = false;
+  $("battle-hud").hidden = false;
+  $("battle-log-card").hidden = false;
+  $("victory").hidden = true;
+  $("battle-log").innerHTML = "";
+
+  renderer.setBattle(battleCityA, battleCityB, battleState);
+  updateBattleHUD();
+
+  battleTimer = setInterval(() => {
+    if (!battleState || battleState.done) {
+      stopBattleLoop();
+      return;
+    }
+    if (autoBattle) runAutoAbility();
+    const events = tickBattleExchange(battleState);
+    for (const ev of events) {
+      renderer.addBattleFx(ev);
+      appendBattleLog(ev);
+      if (ev.kind === "perfect_block") sound.perfectBlock();
+      else if (ev.kind === "storm") sound.storm();
+      else if (ev.kind === "salvo" || ev.kind === "volley") sound.cannon();
+      else if (ev.kind === "aegis") sound.shield();
+    }
+    updateBattleHUD();
+    if (battleState.done) finishBattle();
+  }, 1450);
+}
+
+function runAutoAbility() {
+  if (!battleState || battleState.done) return;
+  const a = battleState.a;
+  if (a.stats.canOrbital && a.ult >= 100) {
+    triggerPlayerAbility("orbital");
+  } else if (battleState.enemyTelegraph && a.energy >= ABILITY_DEFS.aegis.cost) {
+    triggerPlayerAbility("aegis");
+  } else if (a.energy >= ABILITY_DEFS.storm.cost) {
+    triggerPlayerAbility("storm");
+  } else if (a.energy >= ABILITY_DEFS.salvo.cost) {
+    triggerPlayerAbility("salvo");
+  }
 }
 
 function triggerPlayerAbility(abilityId) {
-  if (!battleState || !battleTimer || battleState.over || battleAuto) return;
-  const ev = useBattleAbility(battleState, battlePlayerSide, abilityId);
+  if (!battleState || battleState.done || currentMode !== "battle") return;
+  const ev = useBattleAbility(battleState, "A", abilityId);
   if (!ev) return;
 
-  if (!progress.abilitiesUsed.includes(abilityId)) {
-    progress.abilitiesUsed.push(abilityId);
-    const { badges, newly } = evaluateBadges(progress, currentCity?.metrics);
-    progress.badges = badges;
-    if (newly.length) {
-      progress.xp += newly.length * 10;
-      showToast("Badge unlocked: Tactical Commander!");
-    }
-    saveProgress();
-    renderProgressUI();
+  if (!progress.abilitiesUsed.includes(abilityId)) progress.abilitiesUsed.push(abilityId);
+  renderer.addBattleFx(ev);
+  appendBattleLog(ev);
+
+  if (abilityId === "aegis") sound.shield();
+  else if (abilityId === "storm") sound.storm();
+  else if (abilityId === "orbital") sound.orbital();
+  else sound.cannon();
+
+  updateBattleHUD();
+  if (battleState.done) finishBattle();
+}
+
+function appendBattleLog(ev) {
+  const log = $("battle-log");
+  const p = document.createElement("div");
+  p.className = "log-line" + (ev.kind === "telegraph" || ev.kind === "phase2" ? " warn" : ev.kind === "perfect_block" || ev.kind === "orbital" ? " gold" : "");
+  p.textContent = "R" + ev.round + " · " + ev.text;
+  log.prepend(p);
+  while (log.children.length > 24) log.lastChild.remove();
+}
+
+function updateBattleHUD() {
+  if (!battleState) return;
+  const a = battleState.a;
+  const b = battleState.b;
+
+  $("bh-name-a").textContent = a.name;
+  $("bh-name-b").textContent = b.name;
+  $("bh-hp-a").style.width = Math.max(0, Math.round((a.hp / a.maxHp) * 100)) + "%";
+  $("bh-hp-b").style.width = Math.max(0, Math.round((b.hp / b.maxHp) * 100)) + "%";
+  $("bh-hptext-a").textContent = a.hp + " / " + a.maxHp + " HP";
+  $("bh-hptext-b").textContent = b.hp + " / " + b.maxHp + " HP";
+  $("bh-en-a").textContent = "⚡ " + a.energy;
+  $("bh-en-b").textContent = "⚡ " + b.energy;
+  $("bh-ult-a").style.width = Math.min(100, a.ult) + "%";
+  $("bh-ult-lbl").textContent = a.stats.canOrbital ? "ULT " + a.ult + "%" : "ULT (Lv3)";
+  $("bh-boss-tag").hidden = !battleState.isBoss;
+  $("bh-phase").hidden = battleState.bossPhase < 2;
+  $("battle-round-lbl").textContent = "Round " + battleState.round;
+
+  // Telegraph warning banner & pulsing Aegis button!
+  const tb = $("telegraph-banner");
+  const aegisBtn = $("ab-aegis");
+  if (battleState.enemyTelegraph && !battleState.done) {
+    $("telegraph-text").textContent = "⚠ INCOMING " + battleState.telegraphName + " — PRESS AEGIS SHIELD [2] NOW!";
+    tb.hidden = false;
+    aegisBtn.classList.add("telegraph-pulse");
+  } else {
+    tb.hidden = true;
+    aegisBtn.classList.remove("telegraph-pulse");
   }
 
-  renderer.addBattleFx(ev);
-  if (abilityId === "salvo") sound.playSalvo();
-  else if (abilityId === "aegis") sound.playAegis();
-  else if (abilityId === "storm") sound.playStorm();
+  $("ab-salvo").disabled = battleState.done || a.energy < ABILITY_DEFS.salvo.cost;
+  aegisBtn.disabled = battleState.done || a.energy < ABILITY_DEFS.aegis.cost;
+  $("ab-storm").disabled = battleState.done || a.energy < ABILITY_DEFS.storm.cost;
 
-  appendBattleLog(ev);
-  updateBattleHud();
-  if (battleState.over) finishBattle();
+  const orbBtn = $("ab-orbital");
+  const orbReady = !battleState.done && a.stats.canOrbital && a.ult >= 100;
+  orbBtn.disabled = !orbReady;
+  orbBtn.classList.toggle("ult-ready", orbReady);
+  $("ab-orbital-cost").textContent = !a.stats.canOrbital ? "Cmd Lv 3" : a.ult >= 100 ? "READY!" : a.ult + "%";
 }
 
 function finishBattle() {
   stopBattleLoop();
-  const winnerSide = battleState.winner;
-  const winnerName = winnerSide === "A" ? battleState.a.name : battleState.b.name;
-  const playerWon = winnerSide === battlePlayerSide;
+  $("telegraph-banner").hidden = true;
+  $("ab-aegis").classList.remove("telegraph-pulse");
 
-  lastBattleResult = {
-    winner: winnerSide,
-    winnerName,
-    a: { name: battleState.a.name, hp: battleState.a.hp, maxHp: battleState.a.maxHp },
-    b: { name: battleState.b.name, hp: battleState.b.hp, maxHp: battleState.b.maxHp },
-  };
-  $("battle-card-btn").disabled = false;
+  const ws = currentWalletState();
+  const won = battleState.winner === "A";
+  const stars = battleStarsFor(battleState);
+  const st = battleState.campaignStage;
 
-  // Fix Bug #4: Award battle XP only ONCE per unique opponent matchup (no rematch farming!)
-  const pairKey = matchupKey(battleCityA.address, battleCityB.address);
-  const alreadyBattled = (progress.battledMatchups || []).includes(pairKey);
-  let xpNote = "Rematch — no extra XP (pick a new matchup to earn XP).";
-
-  if (!alreadyBattled) {
-    progress.battledMatchups.push(pairKey);
-    if (playerWon) progress.wins = (progress.wins || 0) + 1;
-    const earnedXp = playerWon ? 30 : 10;
-    const { badges, newly } = evaluateBadges(progress, currentCity?.metrics);
-    progress.badges = badges;
-    if (newly.length) progress.xp += newly.length * 10;
-    awardXp(earnedXp, playerWon ? "Battle Victory" : "Battle Participation");
-    xpNote = playerWon
-      ? "You won as " + winnerName + "! (+" + earnedXp + " XP)"
-      : winnerName + " won this clash. (+" + earnedXp + " XP for first matchup)";
+  if (battleState.perfectBlocks > 0) {
+    ws.perfectBlocks = (ws.perfectBlocks || 0) + battleState.perfectBlocks;
+    progress.perfectBlocks = (progress.perfectBlocks || 0) + battleState.perfectBlocks;
   }
 
-  renderer.triggerVictoryFireworks(winnerSide);
-  sound.playVictory();
-  $("victory-title").textContent = winnerName + " Wins!";
-  $("victory-sub").textContent = xpNote;
+  let lootText = "";
+  let adviceText = "";
+
+  if (won) {
+    sound.win();
+    renderer.triggerVictoryFireworks("A");
+    progress.wins = (progress.wins || 0) + 1;
+
+    let baseGold = 95;
+    let baseXp = 55;
+    if (st) {
+      const prevStars = ws.campaignStars[st.id] || 0;
+      const firstClear = prevStars === 0 ? st.firstClearBonus : 0;
+      ws.campaignStars[st.id] = Math.max(prevStars, stars);
+      baseGold = st.rewardGold + firstClear;
+      baseXp = st.rewardXp;
+    } else {
+      const diff = raidDifficultyFor(battleCityB.metrics);
+      baseGold = diff.color === "boss" ? 380 : diff.color === "hard" ? 210 : diff.color === "med" ? 130 : 85;
+      baseXp = diff.color === "boss" ? 180 : diff.color === "hard" ? 105 : 65;
+    }
+
+    const r = grantRewards(baseGold, baseXp, "victory");
+    lootText = "Loot Earned: +" + r.gold + "g Gold · +" + r.xp + " XP" + (battleState.perfectBlocks ? " · " + battleState.perfectBlocks + " Perfect Block!" : "");
+
+    $("victory-kicker").textContent = st ? "Stage " + st.stage + " Conquered!" : "Naval Victory!";
+    $("victory-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    $("victory-title").textContent = battleState.a.name + " Wins!";
+    $("victory-sub").textContent = "Defeated " + battleState.b.name + " in " + battleState.round + " rounds with " + battleState.a.hp + " HP left.";
+    $("victory-advice").hidden = true;
+
+    const nextStage = st ? CAMPAIGN_STAGES.find((x) => x.stage === st.stage + 1) : null;
+    const nextBtn = $("victory-next-btn");
+    nextBtn.hidden = !nextStage;
+    nextBtn.onclick = nextStage ? () => startCampaignStage(nextStage) : null;
+    $("victory-build-btn").hidden = false;
+  } else {
+    sound.lose();
+    // Small consolation XP for trying
+    const r = grantRewards(18, 15, "skirmish");
+    lootText = "Salvage: +" + r.gold + "g · +" + r.xp + " XP";
+    adviceText = st
+      ? battleState.b.name + " overwhelmed your fleet! " + st.advice
+      : battleState.b.name + " is a high-power Solana island (" + battleState.b.stats.power + " PWR vs your " + battleState.a.stats.power + " PWR). Upgrade Cannon Battery & Aegis Bastion in Build and time Aegis Shield [2]!";
+
+    $("victory-kicker").textContent = "Fleet Overwhelmed";
+    $("victory-stars").textContent = "☆☆☆";
+    $("victory-title").textContent = battleState.b.name + " Held the Sea";
+    $("victory-sub").textContent = "Your fleet fell in round " + battleState.round + " (Enemy had " + battleState.b.hp + " HP left).";
+    $("victory-advice").textContent = adviceText;
+    $("victory-advice").hidden = false;
+    $("victory-next-btn").hidden = true;
+    $("victory-build-btn").hidden = false;
+  }
+
+  $("victory-loot").textContent = lootText;
   $("victory").hidden = false;
-  updateBattleHud();
+  saveProgress();
+  updateAllUI();
 }
 
-async function startActiveBattle() {
-  stopBattleLoop();
-  $("victory").hidden = true;
-  if (!battleCityA || !battleCityB) await prepareBattlePreview();
-  if (!battleCityA || !battleCityB) return;
-
-  battleState = createBattleState(battleCityA, battleCityB, {
-    playerSide: battlePlayerSide,
-    autoBattle: battleAuto,
-  });
-  renderer.setBattle(battleCityA, battleCityB, battleState);
-  $("battle-log").innerHTML = "";
-  updateBattleHud();
-
-  battleTimer = setInterval(() => {
-    if (!battleState || battleState.over) {
-      stopBattleLoop();
-      return;
-    }
-    const events = tickBattleExchange(battleState);
-    for (const ev of events) {
-      renderer.addBattleFx(ev);
-      if (ev.kind === "salvo") sound.playSalvo();
-      else if (ev.kind === "aegis") sound.playAegis();
-      else if (ev.kind === "storm") sound.playStorm();
-      else sound.playVolley();
-      appendBattleLog(ev);
-    }
-    updateBattleHud();
-    if (battleState.over) finishBattle();
-  }, 1150);
-}
-
-// ---------- Canvas Pointer & Keyboard Interaction ----------
+// ---------- Canvas Interactions (Ships, Raiders, Buildings, Pan & Zoom) ----------
 let dragging = false;
 let dragMoved = false;
-let lastPtrX = 0;
-let lastPtrY = 0;
+let lastPtr = { x: 0, y: 0 };
 
+const canvas = $("world");
 canvas.addEventListener("pointerdown", (e) => {
-  if (mode !== "island") return;
   dragging = true;
   dragMoved = false;
-  lastPtrX = e.clientX;
-  lastPtrY = e.clientY;
+  lastPtr = { x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
 });
 
-window.addEventListener("pointermove", (e) => {
-  if (dragging && mode === "island") {
-    const dx = e.clientX - lastPtrX;
-    const dy = e.clientY - lastPtrY;
+canvas.addEventListener("pointermove", (e) => {
+  if (dragging && currentMode !== "battle") {
+    const dx = e.clientX - lastPtr.x;
+    const dy = e.clientY - lastPtr.y;
     if (Math.hypot(dx, dy) > 4) dragMoved = true;
-    lastPtrX = e.clientX;
-    lastPtrY = e.clientY;
+    lastPtr = { x: e.clientX, y: e.clientY };
     renderer.panBy(dx, dy);
-  } else if (mode === "island") {
+  } else if (currentMode !== "battle") {
     const hit = renderer.hitTest(e.clientX, e.clientY);
     renderer.hoverId = hit && hit.kind === "building" ? hit.building.id : null;
     canvas.style.cursor = hit ? "pointer" : "grab";
   }
 });
 
-window.addEventListener("pointerup", (e) => {
-  if (!dragging) return;
+canvas.addEventListener("pointerup", (e) => {
+  const wasDrag = dragMoved;
   dragging = false;
-  if (dragMoved || mode !== "island") return;
+  if (wasDrag || currentMode === "battle") return;
 
   const hit = renderer.hitTest(e.clientX, e.clientY);
   if (!hit) {
@@ -704,72 +921,43 @@ window.addEventListener("pointerup", (e) => {
     $("inspector").hidden = true;
     return;
   }
+  if (hit.kind === "raider") {
+    sound.cannon();
+    renderer.clickRaider(hit.raider);
+    return;
+  }
   if (hit.kind === "boat") {
-    renderer.harvestBoat(hit.boat);
+    const tier = hit.boat.tier || "bronze";
+    const gold = tier === "legendary" ? 160 : tier === "gold" ? 65 : 25;
+    const xp = tier === "legendary" ? 40 : tier === "gold" ? 20 : 10;
+    const name = tier === "legendary" ? "Legendary Galleon" : tier === "gold" ? "Golden Merchant" : "Bronze Supply Ship";
     progress.harvested = (progress.harvested || 0) + 1;
-    const { badges, newly } = evaluateBadges(progress, currentCity?.metrics);
-    progress.badges = badges;
-    if (newly.length) progress.xp += newly.length * 10;
-    awardXp(15, "Cargo Ship Harvested");
-    sound.playHarvest();
+    sound.coin();
+    const r = grantRewards(gold, xp, "ship");
+    renderer.harvestBoat(hit.boat, "+" + r.gold + "g +" + r.xp + " XP");
+    if (tier === "legendary") toast("👑 Legendary Treasure Galleon! +" + r.gold + "g +" + r.xp + " XP!");
+    else toast("⛵ " + name + " harvested: +" + r.gold + "g +" + r.xp + " XP");
     return;
   }
   if (hit.kind === "building") {
-    const b = hit.building;
-    renderer.selectedId = b.id;
-    $("inspector-stat").textContent = b.stat || "";
-    $("inspector-name").textContent = b.name || "";
-    $("inspector-text").textContent = b.desc || "";
+    renderer.selectedId = hit.building.id;
+    $("inspector-stat").textContent = hit.building.stat || "";
+    $("inspector-name").textContent = hit.building.name || "";
+    $("inspector-text").textContent = hit.building.desc || "";
     $("inspector").hidden = false;
-    sound.playInspect();
   }
 });
 
-canvas.addEventListener(
-  "wheel",
-  (e) => {
-    if (mode !== "island") return;
-    e.preventDefault();
-    renderer.setZoom(renderer.targetZoom + (e.deltaY < 0 ? 0.12 : -0.12));
-  },
-  { passive: false },
-);
+canvas.addEventListener("wheel", (e) => {
+  if (currentMode === "battle") return;
+  e.preventDefault();
+  renderer.setZoom(renderer.targetZoom + (e.deltaY < 0 ? 0.12 : -0.12));
+}, { passive: false });
 
-window.addEventListener("keydown", (e) => {
-  if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
-  if ((e.key === "r" || e.key === "R") && mode === "island") {
-    renderer.resetCamera(false);
-    showToast("Camera view reset");
-  }
-  if (mode === "battle") {
-    if (e.key === "1") triggerPlayerAbility("salvo");
-    if (e.key === "2") triggerPlayerAbility("aegis");
-    if (e.key === "3") triggerPlayerAbility("storm");
-  }
-});
-
-// ---------- Wire DOM Events ----------
+// ---------- Wire Controls & Events ----------
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => setMode(btn.dataset.mode));
 });
-
-$("lookup-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  openCity($("addr-input").value);
-});
-
-$("banner-recover").addEventListener("click", () => openCity(HELIN_ADDRESS));
-$("rpc-toggle").addEventListener("click", () => { $("rpc-box").hidden = !$("rpc-box").hidden; });
-$("inspector-close").addEventListener("click", () => {
-  $("inspector").hidden = true;
-  renderer.selectedId = null;
-});
-
-$("rot-l").addEventListener("click", () => renderer.rotate(-1));
-$("rot-r").addEventListener("click", () => renderer.rotate(1));
-$("zoom-in").addEventListener("click", () => renderer.setZoom(renderer.targetZoom + 0.16));
-$("zoom-out").addEventListener("click", () => renderer.setZoom(renderer.targetZoom - 0.16));
-$("reset-view").addEventListener("click", () => renderer.resetCamera(false));
 
 $("sound-btn").addEventListener("click", () => {
   const next = !sound.enabled;
@@ -780,108 +968,129 @@ $("sound-btn").addEventListener("click", () => {
   $("sound-btn").setAttribute("aria-pressed", String(next));
 });
 
-$("postcard-btn").addEventListener("click", () => {
+$("collect-gold-btn").addEventListener("click", () => {
   if (!currentCity) return;
-  const c = renderPostcardCanvas(currentCity, renderer.theme);
-  const slug = (currentCity.label || shortAddress(currentCity.address)).toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  downloadCanvasPng(c, "wallet-world-" + slug + ".png");
-  showToast("Island Postcard PNG downloaded!");
+  const ws = currentWalletState();
+  const amt = Math.floor(ws.harborBank || 0);
+  if (amt < 1) return;
+  ws.harborBank -= amt;
+  ws.gold += amt;
+  sound.coin();
+  saveProgress();
+  toast("🪙 Collected +" + amt + "g from Trade Harbor!");
+  updateAllUI();
 });
 
-$("share-btn").addEventListener("click", async () => {
-  if (!currentCity) return;
-  const url = new URL(window.location.href);
-  url.searchParams.set("wallet", currentCity.address);
-  try {
-    await navigator.clipboard.writeText(url.toString());
-    showToast("Share link copied to clipboard!");
-  } catch {
-    showToast("Share link ready in address bar.");
-  }
-});
-
-// Battle Arena Controls
-$("pick-side-a").addEventListener("click", () => {
-  battlePlayerSide = "A";
-  $("pick-side-a").classList.add("active");
-  $("pick-side-b").classList.remove("active");
-  if (battleState) {
-    battleState.playerSide = "A";
-    updateBattleHud();
-  }
-});
-$("pick-side-b").addEventListener("click", () => {
-  battlePlayerSide = "B";
-  $("pick-side-b").classList.add("active");
-  $("pick-side-a").classList.remove("active");
-  if (battleState) {
-    battleState.playerSide = "B";
-    updateBattleHud();
-  }
-});
-
-$("select-a").addEventListener("change", () => prepareBattlePreview());
-$("select-b").addEventListener("change", () => prepareBattlePreview());
-
-async function loadCustomBattleSide(side) {
-  const input = $(side === "A" ? "custom-a" : "custom-b");
-  const addr = input.value.trim();
+$("lookup-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const addr = $("addr-input").value.trim();
   if (!isValidAddress(addr)) {
-    showToast("Invalid Solana address for City " + side);
+    toast("Please paste a valid Base58 Solana public address.");
     return;
   }
-  setLoading(true, "Loading City " + side + "…");
-  try {
-    const city = await resolveCityForBattle(addr);
-    const sel = $(side === "A" ? "select-a" : "select-b");
-    if (![...sel.options].some((o) => o.value === addr)) {
-      const opt = document.createElement("option");
-      opt.value = addr;
-      opt.textContent = (city.label || city.metrics.archetypeTitle) + " (" + shortAddress(addr) + ")";
-      sel.appendChild(opt);
-    }
-    sel.value = addr;
-    if (side === "A") battleCityA = city;
-    else battleCityB = city;
-    await prepareBattlePreview();
-    showToast("City " + side + " set to " + (city.label || shortAddress(addr)));
-  } catch (e) {
-    showToast("Could not load City " + side + ": " + (e.message || "RPC error"));
-  } finally {
-    setLoading(false);
-  }
-}
+  openCity(addr, $("rpc-input").value.trim());
+});
 
-$("load-custom-a").addEventListener("click", () => loadCustomBattleSide("A"));
-$("load-custom-b").addEventListener("click", () => loadCustomBattleSide("B"));
-$("start-battle-btn").addEventListener("click", () => startActiveBattle());
-$("victory-rematch").addEventListener("click", () => startActiveBattle());
-$("victory-close").addEventListener("click", () => { $("victory").hidden = true; });
+$("rpc-toggle").addEventListener("click", () => {
+  $("rpc-box").hidden = !$("rpc-box").hidden;
+});
+
+$("banner-recover").addEventListener("click", () => openCity(HELIN_ADDRESS));
+$("inspector-close").addEventListener("click", () => {
+  $("inspector").hidden = true;
+  renderer.selectedId = null;
+});
+
+$("rot-l").addEventListener("click", () => renderer.rotate(-1));
+$("rot-r").addEventListener("click", () => renderer.rotate(1));
+$("zoom-out").addEventListener("click", () => renderer.setZoom(renderer.targetZoom - 0.16));
+$("zoom-in").addEventListener("click", () => renderer.setZoom(renderer.targetZoom + 0.16));
+$("reset-view").addEventListener("click", () => renderer.resetCamera(false));
+
+$("postcard-btn").addEventListener("click", () => {
+  if (!currentCity) return;
+  const c = renderPostcardCanvas(currentCity, progress.theme, currentWalletState());
+  downloadCanvasPng(c, "wallet-world-" + shortAddress(currentCity.address).replace("…", "-") + ".png");
+  toast("📸 Postcard downloaded!");
+});
+
+$("share-btn").addEventListener("click", () => {
+  if (!currentCity) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set("address", currentCity.address);
+  navigator.clipboard?.writeText(url.toString()).then(() => toast("🔗 Share link copied!")).catch(() => toast(url.toString()));
+});
+
+$("custom-raid-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  startCustomRaid($("raid-addr-input").value.trim());
+});
+
+$("ab-salvo").addEventListener("click", () => triggerPlayerAbility("salvo"));
+$("ab-aegis").addEventListener("click", () => triggerPlayerAbility("aegis"));
+$("ab-storm").addEventListener("click", () => triggerPlayerAbility("storm"));
+$("ab-orbital").addEventListener("click", () => triggerPlayerAbility("orbital"));
 
 $("auto-battle-btn").addEventListener("click", () => {
-  battleAuto = !battleAuto;
-  $("auto-battle-btn").textContent = battleAuto ? "Auto-Battle: On" : "Auto-Battle: Off";
-  $("auto-battle-btn").setAttribute("aria-pressed", String(battleAuto));
-  if (battleState) {
-    battleState.autoBattle = battleAuto;
-    updateBattleHud();
+  autoBattle = !autoBattle;
+  $("auto-battle-btn").textContent = autoBattle ? "Auto: On" : "Auto: Off";
+  $("auto-battle-btn").setAttribute("aria-pressed", String(autoBattle));
+});
+
+$("retreat-btn").addEventListener("click", () => setMode("campaign"));
+$("victory-close").addEventListener("click", () => setMode("campaign"));
+$("victory-build-btn").addEventListener("click", () => setMode("build"));
+$("victory-rematch").addEventListener("click", () => {
+  if (battleCityA && battleCityB) {
+    launchBattle(battleCityA, battleCityB, {
+      campaignStage: battleState?.campaignStage || null,
+      bossProfile: battleState?.campaignStage?.bossProfile || null,
+      scaleAsRaidBoss: !battleState?.campaignStage,
+    });
+  }
+});
+$("victory-card-btn").addEventListener("click", () => {
+  if (!battleState || !battleCityA || !battleCityB) return;
+  const c = renderBattleCardCanvas(battleCityA, battleCityB, battleState, progress.theme, battleStarsFor(battleState));
+  downloadCanvasPng(c, "wallet-world-battle.png");
+  toast("⚔ Battle Card downloaded!");
+});
+
+$("reset-progress-btn").addEventListener("click", () => {
+  if (!currentCity) return;
+  if (!window.confirm("Reset Gold, XP, Buildings and Campaign Stars for this wallet?")) return;
+  delete progress.wallets[currentCity.address];
+  saveProgress();
+  rebuildCurrentIslandVisuals(false);
+  updateAllUI();
+  toast("Wallet progress reset.");
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  if (currentMode === "battle") {
+    if (e.key === "1") triggerPlayerAbility("salvo");
+    else if (e.key === "2") triggerPlayerAbility("aegis");
+    else if (e.key === "3") triggerPlayerAbility("storm");
+    else if (e.key === "4") triggerPlayerAbility("orbital");
+  } else if (e.key === "r" || e.key === "R") {
+    renderer.resetCamera(false);
   }
 });
 
-["salvo", "aegis", "storm"].forEach((id) => {
-  $("ab-" + id).addEventListener("click", () => triggerPlayerAbility(id));
-});
+// Passive Harbor Income ticker (1s)
+setInterval(() => {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  const rate = passiveGoldPerSec(ws.buildings, ws.xp);
+  if (rate > 0) {
+    const cap = harborCapacity(ws.buildings);
+    ws.harborBank = Math.min(cap, (ws.harborBank || 0) + rate);
+    updateHarborCollectBtn();
+  }
+}, 1000);
 
-const downloadBattleCard = () => {
-  if (!battleCityA || !battleCityB || !lastBattleResult) return;
-  const c = renderBattleCardCanvas(battleCityA, battleCityB, lastBattleResult, renderer.theme);
-  downloadCanvasPng(c, "wallet-world-battle-card.png");
-  showToast("Battle Card PNG downloaded!");
-};
-$("battle-card-btn").addEventListener("click", downloadBattleCard);
-$("victory-card-btn").addEventListener("click", downloadBattleCard);
-
-// ---------- Main Loop & Boot ----------
+// Main animation loop
 let lastFrame = performance.now();
 function loop(now) {
   const dt = (now - lastFrame) / 1000;
@@ -891,36 +1100,29 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+// ---------- Boot ----------
 async function boot() {
+  renderer.setTheme(progress.theme || "day");
   try {
-    const res = await fetch("data/showcase.json");
-    showcase = await res.json();
-  } catch {
-    showcase = { cities: [] };
-  }
+    const res = await fetch("./data/showcase.json");
+    if (res.ok) showcase = await res.json();
+  } catch {}
 
-  renderer.setTheme(themeUnlocked(progress.theme, progress.xp) ? progress.theme : "day");
-  renderProgressUI();
-  renderThemesBar();
-  renderExploreAndLeaderboard();
-  requestAnimationFrame(loop);
-
-  // Fix Bug #2: Preserve ?wallet=invalid error — NEVER silently overwrite with default island!
   const params = new URLSearchParams(window.location.search);
-  const urlWallet = params.get("wallet");
-  if (urlWallet !== null && urlWallet.trim() !== "") {
-    if (!isValidAddress(urlWallet.trim())) {
-      $("addr-input").value = urlWallet.trim();
-      clearStaleCityView(
-        urlWallet.trim(),
-        "Invalid share link: '" + urlWallet.trim().slice(0, 28) + "' is not a valid Solana public address.",
-      );
-      return;
-    }
-    await openCity(urlWallet.trim(), { updateUrl: false });
-  } else {
-    await openCity(HELIN_ADDRESS, { updateUrl: false });
-  }
+  const startAddr = params.get("address") && isValidAddress(params.get("address")) ? params.get("address") : HELIN_ADDRESS;
+  await openCity(startAddr);
+  requestAnimationFrame(loop);
 }
+
+// Expose test hook for automated verification without polluting gameplay
+window.__walletWorld = {
+  getState: () => ({
+    mode: currentMode,
+    wallet: currentWalletState(),
+    raiders: renderer.raiders.length,
+    battle: battleState ? { round: battleState.round, done: battleState.done, winner: battleState.winner, telegraph: battleState.enemyTelegraph } : null,
+  }),
+  spawnRaider: () => renderer.spawnRaider(),
+};
 
 boot();

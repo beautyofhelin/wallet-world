@@ -203,6 +203,17 @@ export class WorldRenderer {
     this.shake = 0;
     this.time = 0;
     this.revealAge = 10;
+    this.raiders = [];
+    this.homeShots = [];
+    this.buildAnims = {};
+    this.cannonLevel = 0;
+    this.harborLevel = 0;
+    this.raiderTimer = 9;
+    this.cannonCooldown = 0;
+    this.onRaiderAlert = null;
+    this.onRaiderSunk = null;
+    this.onRaiderPillage = null;
+    this._lastOrigin = { x: 400, y: 290, tw: 56, th: 28 };
     this._initAmbient();
   }
 
@@ -251,15 +262,35 @@ export class WorldRenderer {
     this.theme = THEME_PALETTES[theme] ? theme : "day";
   }
 
-  setIsland(island, metrics) {
+  setIsland(island, metrics, options = {}) {
     this.island = island;
     this.metrics = metrics;
     this.mode = "island";
-    this.selectedId = null;
-    this.revealAge = 0;
-    this.particles = [];
-    this.resetCamera(true);
-    this._spawnBoats();
+    if (!options.keepCamera) {
+      this.selectedId = null;
+      this.revealAge = 0;
+      this.particles = [];
+      this.raiders = [];
+      this.homeShots = [];
+      this.raiderTimer = 8.5;
+      this.resetCamera(true);
+      this._spawnBoats();
+    }
+  }
+
+  setDefenseLevels(cannonLv, harborLv) {
+    this.cannonLevel = Math.max(0, Number(cannonLv) || 0);
+    this.harborLevel = Math.max(0, Number(harborLv) || 0);
+  }
+
+  triggerBuildEffect(builtId, label = "BUILT!") {
+    this.buildAnims["built-" + builtId] = 0;
+    this.shake = Math.max(this.shake, 4.5);
+    const b = this.island?.buildings?.find((x) => x.id === "built-" + builtId);
+    if (b) {
+      const p = this._project(b.x, b.y, this.island.size, this._lastOrigin.x, this._lastOrigin.y, this._lastOrigin.tw, this._lastOrigin.th);
+      this.spawnHarvestBurst(p.x, p.y - 24, label, "#ffe26a");
+    }
   }
 
   setBattle(cityA, cityB, state) {
@@ -309,18 +340,28 @@ export class WorldRenderer {
     }
   }
 
+  _rollShipTier() {
+    const r = Math.random();
+    const boost = this.harborLevel * 0.05;
+    if (r < Math.min(0.28, 0.09 + boost * 0.7)) return "legendary";
+    if (r < Math.min(0.62, 0.35 + boost * 1.3)) return "gold";
+    return "bronze";
+  }
+
   _spawnBoats() {
     this.boats = [];
     const count = 4;
     for (let i = 0; i < count; i++) {
-      const supply = i < 2;
+      const supply = i < 3;
+      const tier = i === 0 ? "gold" : i === 1 ? "bronze" : this._rollShipTier();
       this.boats.push({
         id: "boat-" + i,
         angle: (i / count) * Math.PI * 2 + 0.4,
-        orbitRx: 5.5 + (i % 2) * 1.15,
-        orbitRy: 4.9 + ((i + 1) % 2) * 1.1,
-        speed: (i % 2 === 0 ? 1 : -1) * (0.12 + (i % 3) * 0.03),
+        orbitRx: 5.4 + (i % 2) * 1.15,
+        orbitRy: 4.8 + ((i + 1) % 2) * 1.05,
+        speed: (i % 2 === 0 ? 1 : -1) * (0.11 + (i % 3) * 0.025),
         supply,
+        tier,
         respawn: 0,
         screenX: 0,
         screenY: 0,
@@ -328,10 +369,94 @@ export class WorldRenderer {
     }
   }
 
+  spawnRaider() {
+    if (this.mode !== "island" || !this.island || this.raiders.length >= 2) return null;
+    const angle = 0.65 + Math.random() * 1.9;
+    const maxHp = 60 + this.cannonLevel * 24;
+    const raider = {
+      id: "raider-" + Date.now() + "-" + Math.floor(Math.random() * 999),
+      angle,
+      dist: 6.2,
+      targetDist: 4.1,
+      hp: maxHp,
+      maxHp,
+      fireTimer: 2.2,
+      screenX: 0,
+      screenY: 0,
+      hitFlash: 0,
+      bountyGold: 48 + this.cannonLevel * 14,
+      bountyXp: 16 + this.cannonLevel * 4,
+    };
+    this.raiders.push(raider);
+    if (this.onRaiderAlert) this.onRaiderAlert(this.raiders.length);
+    return raider;
+  }
+
+  clickRaider(raider) {
+    if (!raider || raider.hp <= 0) return false;
+    const dmg = 26 + this.cannonLevel * 12;
+    this._damageRaider(raider, dmg, true);
+    return true;
+  }
+
+  _damageRaider(raider, dmg, fromPlayer = false) {
+    raider.hp = Math.max(0, raider.hp - dmg);
+    raider.hitFlash = 0.25;
+    const ox = this._lastOrigin.x;
+    const oy = this._lastOrigin.y;
+    this.homeShots.push({
+      sx: ox + (Math.random() - 0.5) * 30,
+      sy: oy - 18,
+      ex: raider.screenX,
+      ey: raider.screenY - 6,
+      age: 0,
+      dur: 0.36,
+      color: fromPlayer ? "#ffe169" : "#ff9b42",
+      enemy: false,
+    });
+    this.particles.push({
+      x: raider.screenX,
+      y: raider.screenY - 22,
+      vx: (Math.random() - 0.5) * 16,
+      vy: -36,
+      age: 0,
+      dur: 0.85,
+      text: "-" + dmg,
+      color: fromPlayer ? "#ffe46b" : "#ff9a52",
+    });
+    if (raider.hp <= 0) {
+      this.shake = Math.max(this.shake, 6.5);
+      this.spawnHarvestBurst(raider.screenX, raider.screenY, "+" + raider.bountyGold + "g +" + raider.bountyXp + " XP", "#ff7854");
+      const idx = this.raiders.indexOf(raider);
+      if (idx >= 0) this.raiders.splice(idx, 1);
+      if (this.onRaiderSunk) this.onRaiderSunk(raider);
+      if (this.onRaiderAlert) this.onRaiderAlert(this.raiders.length);
+    }
+  }
+
   addBattleFx(event) {
     if (!event) return;
+    if (event.kind === "telegraph") {
+      this.shake = Math.max(this.shake, 3);
+      return;
+    }
+    if (event.kind === "phase2") {
+      this.fx.push({ kind: "phase2", side: "B", age: 0, dur: 1.4, label: event.phaseName || "PHASE 2 ENRAGE!" });
+      this.shake = Math.max(this.shake, 12);
+      return;
+    }
+    if (event.kind === "perfect_block") {
+      this.fx.push({ kind: "perfect_block", from: event.from, to: event.to, age: 0, dur: 1.25, dmg: event.dmg });
+      this.shake = Math.max(this.shake, 8);
+      return;
+    }
+    if (event.kind === "orbital") {
+      this.fx.push({ kind: "orbital", from: event.from, to: event.to, age: 0, dur: 1.35, dmg: event.dmg, crit: true, shielded: event.shielded });
+      this.shake = Math.max(this.shake, 16);
+      return;
+    }
     if (event.kind === "aegis") {
-      this.fx.push({ kind: "aegis", side: event.from, age: 0, dur: 1.1, heal: event.heal });
+      this.fx.push({ kind: "aegis", side: event.from, age: 0, dur: 1.1, heal: event.heal, perfectPrimed: !!event.perfectPrimed });
       return;
     }
     if (event.kind === "storm") {
@@ -362,7 +487,7 @@ export class WorldRenderer {
     }
   }
 
-  spawnHarvestBurst(x, y, label = "+15 XP") {
+  spawnHarvestBurst(x, y, label = "+25g +10 XP", primaryColor = "#ffe270") {
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
       const spd = 45 + Math.random() * 75;
@@ -374,7 +499,7 @@ export class WorldRenderer {
         age: 0,
         dur: 0.85 + Math.random() * 0.35,
         r: 2.2 + Math.random() * 2.5,
-        color: i % 2 === 0 ? "#ffe270" : "#70f5ff",
+        color: i % 2 === 0 ? primaryColor : "#70f5ff",
       });
     }
     this.particles.push({
@@ -394,7 +519,12 @@ export class WorldRenderer {
     const x = clientX - rect.left;
     const y = clientY - rect.top;
 
-    // Supply boats get priority so they are always crisp to tap
+    for (const r of this.raiders) {
+      if (r.hp <= 0) continue;
+      if (Math.hypot(x - r.screenX, y - r.screenY) <= 36) {
+        return { kind: "raider", raider: r, x: r.screenX, y: r.screenY };
+      }
+    }
     for (const b of this.boats) {
       if (!b.supply || b.respawn > 0) continue;
       if (Math.hypot(x - b.screenX, y - b.screenY) <= 30) {
@@ -412,9 +542,12 @@ export class WorldRenderer {
     return null;
   }
 
-  harvestBoat(boat) {
-    boat.respawn = 9;
-    this.spawnHarvestBurst(boat.screenX, boat.screenY, "+15 XP");
+  harvestBoat(boat, label = "+25g +10 XP") {
+    const wasLegendary = boat.tier === "legendary";
+    boat.respawn = wasLegendary ? 12 : 8.5;
+    boat.tier = this._rollShipTier();
+    this.spawnHarvestBurst(boat.screenX, boat.screenY, label, wasLegendary ? "#ff6ec7" : "#ffe270");
+    if (wasLegendary) this.shake = Math.max(this.shake, 5);
   }
 
   step(dt) {
@@ -444,6 +577,56 @@ export class WorldRenderer {
     for (const boat of this.boats) {
       boat.angle += boat.speed * safeDt;
       if (boat.respawn > 0) boat.respawn = Math.max(0, boat.respawn - safeDt);
+    }
+    for (const k of Object.keys(this.buildAnims)) {
+      this.buildAnims[k] += safeDt;
+      if (this.buildAnims[k] > 1.2) delete this.buildAnims[k];
+    }
+    if (this.mode === "island" && this.island) {
+      this.raiderTimer -= safeDt;
+      if (this.raiderTimer <= 0) {
+        this.spawnRaider();
+        this.raiderTimer = 20 + Math.random() * 9;
+      }
+      if (this.cannonCooldown > 0) this.cannonCooldown -= safeDt;
+      for (let i = this.raiders.length - 1; i >= 0; i--) {
+        const r = this.raiders[i];
+        if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - safeDt);
+        if (r.dist > r.targetDist) {
+          r.dist = Math.max(r.targetDist, r.dist - safeDt * 0.65);
+          r.angle += safeDt * 0.14;
+        } else {
+          r.angle += safeDt * 0.24;
+          r.fireTimer -= safeDt;
+          if (r.fireTimer <= 0) {
+            r.fireTimer = 3.2;
+            this.homeShots.push({
+              sx: r.screenX,
+              sy: r.screenY - 6,
+              ex: this._lastOrigin.x + (Math.random() - 0.5) * 44,
+              ey: this._lastOrigin.y + (Math.random() - 0.5) * 20,
+              age: 0,
+              dur: 0.45,
+              color: "#ff4757",
+              enemy: true,
+            });
+            this.shake = Math.max(this.shake, 3.5);
+            if (this.onRaiderPillage) this.onRaiderPillage(r);
+          }
+        }
+      }
+      if (this.cannonLevel > 0 && this.raiders.length > 0 && this.cannonCooldown <= 0) {
+        const target = this.raiders[0];
+        if (target && target.dist < 7.8) {
+          this.cannonCooldown = Math.max(0.65, 1.85 - this.cannonLevel * 0.22);
+          this._damageRaider(target, 16 + this.cannonLevel * 10, false);
+        }
+      }
+    }
+    for (let i = this.homeShots.length - 1; i >= 0; i--) {
+      const s = this.homeShots[i];
+      s.age += safeDt;
+      if (s.age >= s.dur) this.homeShots.splice(i, 1);
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -493,11 +676,18 @@ export class WorldRenderer {
     this._drawOcean(ctx, w, h, horizonY, pal);
 
     // 3. Mode-specific world
+    ctx.save();
+    if (opts.interactive && this.shake > 0.2) {
+      const sx = (Math.random() - 0.5) * this.shake;
+      const sy = (Math.random() - 0.5) * this.shake;
+      ctx.translate(sx, sy);
+    }
     if (this.mode === "battle" && this.battle) {
       this._drawBattleScene(ctx, w, h, pal);
     } else if (this.island) {
       this._drawSingleIsland(ctx, w, h, pal, opts);
     }
+    ctx.restore();
 
     // 4. Foreground atmospheric details (birds, snow, particles)
     this._drawForegroundAtmosphere(ctx, w, h, pal, opts);
@@ -697,7 +887,10 @@ export class WorldRenderer {
     const originX = w * 0.5 + (opts.interactive ? this.panX : 0);
     const originY = h * 0.58 + (opts.interactive ? this.panY : 0);
 
-    if (opts.interactive) this.hitBoxes = [];
+    if (opts.interactive) {
+      this.hitBoxes = [];
+      this._lastOrigin = { x: originX, y: originY, tw, th };
+    }
 
     // Expanding water ripple on island reveal
     if (this.revealAge < 1.6) {
@@ -724,6 +917,10 @@ export class WorldRenderer {
 
     // Front boats (in front of island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, true);
+    if (opts.interactive) {
+      this._drawRaiders(ctx, island.size, originX, originY, tw, th);
+      this._drawHomeShots(ctx);
+    }
   }
 
   _drawIslandBody(ctx, island, metrics, originX, originY, tw, th, pal, cfg) {
@@ -1027,7 +1224,188 @@ export class WorldRenderer {
       this._drawShieldPylon(ctx, x, y, tw, th, pal);
     } else if (b.type === "repair") {
       this._drawRepairYard(ctx, x, y, tw, th, pal);
+    } else if (b.type === "villa") {
+      this._drawVilla(ctx, b, x, y, tw, th, pal);
+    } else if (b.type && b.type.startsWith("built_")) {
+      const animAge = this.buildAnims[b.id];
+      const rise = animAge != null ? Math.min(1, animAge / 0.45) : 1;
+      const ease = 1 - Math.pow(1 - rise, 3);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(0.65 + 0.35 * ease, 0.25 + 0.75 * ease);
+      ctx.translate(-x, -y);
+      if (b.type === "built_cannon") this._drawBuiltCannon(ctx, b, x, y, tw, th, pal);
+      else if (b.type === "built_bastion") this._drawBuiltBastion(ctx, b, x, y, tw, th, pal);
+      else if (b.type === "built_harbor") this._drawBuiltHarbor(ctx, b, x, y, tw, th, pal);
+      else if (b.type === "built_spire") this._drawBuiltSpire(ctx, b, x, y, tw, th, pal);
+      else if (b.type === "built_vault") this._drawBuiltVault(ctx, b, x, y, tw, th, pal);
+      ctx.restore();
+      ctx.save();
+      ctx.font = "800 " + Math.max(9, Math.round(tw * 0.2)) + "px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const ly = y - tw * (0.98 + b.level * 0.12);
+      ctx.fillStyle = "rgba(8, 15, 32, 0.88)";
+      ctx.beginPath();
+      ctx.roundRect(x - 17, ly - 10, 34, 14, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#f7c948";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe580";
+      ctx.fillText("Lv " + b.level, x, ly);
+      ctx.restore();
     }
+  }
+
+  _drawBuiltCannon(ctx, b, x, y, tw, th, pal) {
+    const lv = b.level || 1;
+    const bw = tw * (0.35 + lv * 0.025);
+    const bh = th * (0.31 + lv * 0.02);
+    this._drawIsoBox(ctx, x, y, bw, bh, tw * (0.26 + lv * 0.045), "#9fb0c4", "#6d7d92", "#4f5d70");
+    const ty = y - tw * (0.28 + lv * 0.045);
+    ctx.fillStyle = lv >= 4 ? "#d4a634" : "#3a485c";
+    ctx.beginPath();
+    ctx.ellipse(x, ty, bw * 0.68, bh * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = lv >= 3 ? "#ffe169" : "#9db4ce";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    let aim = Math.sin(this.time * 1.1) * 0.45 - 0.3;
+    if (this.raiders.length > 0 && this.mode === "island") {
+      aim = Math.atan2(this.raiders[0].screenY - ty, this.raiders[0].screenX - x);
+    }
+    const barrels = lv >= 4 ? 3 : lv >= 2 ? 2 : 1;
+    const len = tw * (0.42 + lv * 0.06);
+    for (let i = 0; i < barrels; i++) {
+      const off = (i - (barrels - 1) / 2) * 4.4;
+      const bx1 = x + Math.cos(aim + Math.PI / 2) * off;
+      const by1 = ty - 3 + Math.sin(aim + Math.PI / 2) * off;
+      const bx2 = bx1 + Math.cos(aim) * len;
+      const by2 = by1 + Math.sin(aim) * len * 0.65 - 3;
+      ctx.strokeStyle = lv >= 4 ? "#ffda6b" : "#1e2736";
+      ctx.lineWidth = 4.2 + (lv >= 3 ? 1 : 0);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bx1, by1);
+      ctx.lineTo(bx2, by2);
+      ctx.stroke();
+      if (lv >= 3) {
+        ctx.fillStyle = "#ff8c3a";
+        ctx.beginPath();
+        ctx.arc(bx2, by2, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawBuiltBastion(ctx, b, x, y, tw, th, pal) {
+    const lv = b.level || 1;
+    const h = tw * (0.4 + lv * 0.1);
+    this._drawIsoBox(ctx, x, y, tw * 0.36, th * 0.32, tw * 0.2, "#d4e6f7", "#8ba6c4", "#5c7594");
+    const bob = Math.sin(this.time * 3.2) * 3;
+    const cy = y - h + bob;
+    const aura = ctx.createRadialGradient(x, cy, 2, x, cy, tw * (0.44 + lv * 0.06));
+    aura.addColorStop(0, "rgba(100, 255, 240, 0.78)");
+    aura.addColorStop(1, "rgba(60, 200, 255, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, cy, tw * (0.44 + lv * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lv >= 4 ? "#a8fff8" : "#5beeff";
+    ctx.beginPath();
+    ctx.moveTo(x, cy - tw * (0.26 + lv * 0.03));
+    ctx.lineTo(x + tw * 0.16, cy);
+    ctx.lineTo(x, cy + tw * 0.22);
+    ctx.lineTo(x - tw * 0.16, cy);
+    ctx.closePath();
+    ctx.fill();
+    if (lv >= 2) {
+      ctx.strokeStyle = lv >= 4 ? "rgba(255, 232, 128, 0.85)" : "rgba(112, 245, 255, 0.8)";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.ellipse(x, cy, tw * 0.32, th * 0.24, Math.sin(this.time * 2) * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  _drawBuiltHarbor(ctx, b, x, y, tw, th, pal) {
+    const lv = b.level || 1;
+    this._drawIsoBox(ctx, x, y, tw * 0.36, th * 0.33, tw * (0.26 + lv * 0.04), "#e8b96a", "#b57c3a", "#855625");
+    this._drawIsoBox(ctx, x, y - tw * (0.26 + lv * 0.04), tw * 0.38, th * 0.35, tw * 0.09, "#29b5a8", "#1d8c82", "#14665f");
+    const cy = y - tw * (0.35 + lv * 0.04);
+    ctx.strokeStyle = "#f2c95c";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(x - tw * 0.1, cy);
+    ctx.lineTo(x - tw * 0.1, cy - tw * (0.34 + lv * 0.05));
+    ctx.lineTo(x + tw * (0.25 + lv * 0.04), cy - tw * (0.25 + lv * 0.04));
+    ctx.stroke();
+    const swing = Math.sin(this.time * 2.5) * 2.5;
+    const hx = x + tw * (0.23 + lv * 0.04) + swing;
+    const hy = cy - tw * 0.08;
+    ctx.strokeStyle = "rgba(255,240,190,0.85)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + tw * (0.23 + lv * 0.04), cy - tw * (0.25 + lv * 0.04));
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.fillStyle = "#ffd859";
+    ctx.fillRect(hx - 4.5, hy, 9, 8);
+  }
+
+  _drawBuiltSpire(ctx, b, x, y, tw, th, pal) {
+    const lv = b.level || 1;
+    const h = tw * (0.58 + lv * 0.12);
+    this._drawIsoBox(ctx, x, y, tw * 0.25, th * 0.23, h * 0.55, "#425878", "#273752", "#1a253a");
+    const rings = Math.min(4, 1 + lv);
+    for (let i = 0; i < rings; i++) {
+      const ry = y - h * 0.4 - i * (tw * 0.11);
+      ctx.strokeStyle = i % 2 === 0 ? "#68f3ff" : "#f5a642";
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.ellipse(x, ry, tw * (0.23 - i * 0.025), th * (0.15 - i * 0.015), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const topY = y - h;
+    const pulse = 0.7 + 0.3 * Math.sin(this.time * 8);
+    const g = ctx.createRadialGradient(x, topY, 1, x, topY, tw * 0.36);
+    g.addColorStop(0, "rgba(180, 255, 255," + pulse.toFixed(2) + ")");
+    g.addColorStop(1, "rgba(0, 210, 255, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, topY, tw * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#9cfaff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, topY);
+    ctx.lineTo(x + Math.sin(this.time * 18) * 10, topY + 9);
+    ctx.lineTo(x - Math.cos(this.time * 15) * 9, topY + 17);
+    ctx.stroke();
+  }
+
+  _drawBuiltVault(ctx, b, x, y, tw, th, pal) {
+    const lv = b.level || 1;
+    const h = tw * (0.5 + lv * 0.11);
+    this._drawIsoBox(ctx, x, y, tw * 0.39, th * 0.35, tw * 0.2, "#ffe074", "#d9a528", "#a87914");
+    this._drawIsoBox(ctx, x, y - tw * 0.2, tw * 0.26, th * 0.23, h * 0.65, "#fff0a8", "#e5b532", "#b88618");
+    const bob = Math.sin(this.time * 2.8) * 3.5;
+    const cy = y - h - tw * 0.24 + bob;
+    const aura = ctx.createRadialGradient(x, cy, 2, x, cy, tw * 0.44);
+    aura.addColorStop(0, "rgba(255, 230, 110, 0.82)");
+    aura.addColorStop(1, "rgba(255, 196, 40, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, cy, tw * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff4b8";
+    ctx.beginPath();
+    ctx.moveTo(x, cy - tw * 0.19);
+    ctx.lineTo(x + tw * 0.14, cy);
+    ctx.lineTo(x, cy + tw * 0.19);
+    ctx.lineTo(x - tw * 0.14, cy);
+    ctx.closePath();
+    ctx.fill();
   }
 
   _drawCitadel(ctx, b, x, y, tw, th, pal) {
@@ -1624,43 +2002,120 @@ export class WorldRenderer {
         }
       }
 
-      // Wooden hull
-      ctx.fillStyle = b.supply ? "#8f4e22" : "#6b4226";
+      const isLeg = b.supply && b.tier === "legendary";
+      const isGold = b.supply && b.tier === "gold";
+      const sc = isLeg ? 1.38 : isGold ? 1.15 : 1;
+      ctx.fillStyle = isLeg ? "#7a1628" : isGold ? "#9e5c1f" : "#6b4226";
       ctx.beginPath();
-      ctx.moveTo(bx - 11, by);
-      ctx.lineTo(bx + 12, by);
-      ctx.lineTo(bx + 8, by + 5);
-      ctx.lineTo(bx - 8, by + 5);
+      ctx.moveTo(bx - 11 * sc, by);
+      ctx.lineTo(bx + 12 * sc, by);
+      ctx.lineTo(bx + 8 * sc, by + 5 * sc);
+      ctx.lineTo(bx - 8 * sc, by + 5 * sc);
       ctx.closePath();
       ctx.fill();
-
-      // Billowing sail
-      ctx.fillStyle = b.supply ? "#fff2bf" : "#f5f8fc";
+      if (isLeg || isGold) {
+        ctx.strokeStyle = "#ffd95a";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+      ctx.fillStyle = isLeg ? "#ffe270" : isGold ? "#fff0b5" : "#f5f8fc";
       ctx.beginPath();
       ctx.moveTo(bx - 1, by - 1);
-      ctx.lineTo(bx - 1, by - 16);
-      ctx.quadraticCurveTo(bx + 10, by - 10, bx + 8, by - 2);
+      ctx.lineTo(bx - 1, by - 16 * sc);
+      ctx.quadraticCurveTo(bx + 10 * sc, by - 10 * sc, bx + 8 * sc, by - 2);
       ctx.closePath();
       ctx.fill();
-
-      // Lantern tip on cargo ship
-      if (b.supply) {
-        ctx.fillStyle = "#ffe36e";
+      if (isLeg) {
+        ctx.fillStyle = "#ff5c8a";
         ctx.beginPath();
-        ctx.arc(bx - 1, by - 17, 2.8, 0, Math.PI * 2);
+        ctx.moveTo(bx - 7, by - 1);
+        ctx.lineTo(bx - 7, by - 14);
+        ctx.quadraticCurveTo(bx + 1, by - 9, bx, by - 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (b.supply) {
+        ctx.fillStyle = isLeg ? "#ff6ec7" : isGold ? "#ffe36e" : "#ffb969";
+        ctx.beginPath();
+        ctx.arc(bx - 1, by - 17 * sc, isLeg ? 3.8 : 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
 
+  _drawRaiders(ctx, size, originX, originY, tw, th) {
+    for (const r of this.raiders) {
+      const gx = (size - 1) / 2 + Math.cos(r.angle) * r.dist;
+      const gy = (size - 1) / 2 + Math.sin(r.angle) * (r.dist * 0.86);
+      const p = this._project(gx, gy, size, originX, originY, tw, th);
+      const bob = Math.sin(this.time * 4.5 + r.angle) * 2.2;
+      const rx = p.x;
+      const ry = p.y + bob;
+      r.screenX = rx;
+      r.screenY = ry;
+      const pulse = 0.55 + 0.45 * Math.sin(this.time * 6);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 71, 87," + (0.8 * pulse).toFixed(2) + ")";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry + 3, 26, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = r.hitFlash > 0 ? "#ffffff" : "#1c1e2a";
+      ctx.beginPath();
+      ctx.moveTo(rx - 18, ry);
+      ctx.lineTo(rx + 19, ry);
+      ctx.lineTo(rx + 13, ry + 8);
+      ctx.lineTo(rx - 13, ry + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ff4757";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = "#e02438";
+      ctx.beginPath();
+      ctx.moveTo(rx - 2, ry - 1);
+      ctx.lineTo(rx - 2, ry - 26);
+      ctx.quadraticCurveTo(rx + 15, ry - 16, rx + 12, ry - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fff5f5";
+      ctx.beginPath();
+      ctx.arc(rx + 4, ry - 12, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      const bw = 38;
+      const pct = Math.max(0, r.hp / Math.max(1, r.maxHp));
+      ctx.fillStyle = "rgba(10, 14, 26, 0.88)";
+      ctx.fillRect(rx - bw / 2, ry - 36, bw, 6);
+      ctx.fillStyle = "#ff4757";
+      ctx.fillRect(rx - bw / 2 + 1, ry - 35, (bw - 2) * pct, 4);
+      ctx.restore();
+    }
+  }
+
+  _drawHomeShots(ctx) {
+    for (const s of this.homeShots) {
+      const t = clamp(s.age / s.dur, 0, 1);
+      const px = s.sx + (s.ex - s.sx) * t;
+      const py = s.sy + (s.ey - s.sy) * t - Math.sin(t * Math.PI) * 52;
+      ctx.save();
+      ctx.fillStyle = s.color;
+      ctx.shadowColor = s.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(px, py, s.enemy ? 5 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawBattleScene(ctx, w, h, pal) {
     const { cityA, cityB, state } = this.battle;
-    const scale = Math.min(w / 1080, h / 560);
-    const tw = 38 * scale;
-    const th = 19 * scale;
-    const ax = w * 0.27;
-    const bx = w * 0.73;
-    const cy = h * 0.62;
+    const scale = Math.min(w / 920, h / 500);
+    const tw = 42 * scale;
+    const th = 21 * scale;
+    const ax = w * 0.28;
+    const bx = w * 0.72;
+    const cy = h * 0.64;
 
     this._drawIslandBody(ctx, cityA.island, cityA.metrics, ax, cy, tw, th, pal, {
       interactive: false,
@@ -1671,9 +2126,41 @@ export class WorldRenderer {
       revealAge: 10,
     });
 
-    // Active Aegis Shield Hexagonal Dome overlays
-    if (state?.a?.shieldTurns > 0) this._drawShieldDome(ctx, ax, cy - tw * 0.35, tw * 3.8, th * 4.4);
-    if (state?.b?.shieldTurns > 0) this._drawShieldDome(ctx, bx, cy - tw * 0.35, tw * 3.8, th * 4.4);
+    if (state?.a && state.a.hp > 0 && state.a.hp / state.a.maxHp < 0.4) this._drawDamageSmoke(ctx, ax, cy - tw * 0.8, tw);
+    if (state?.b && state.b.hp > 0 && state.b.hp / state.b.maxHp < 0.4) this._drawDamageSmoke(ctx, bx, cy - tw * 0.8, tw);
+    if (state?.bossPhase === 2) {
+      const pulse = 0.65 + 0.35 * Math.sin(this.time * 7);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 68, 136," + (0.75 * pulse).toFixed(2) + ")";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(bx, cy, tw * 4.3, th * 4.7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (state?.enemyTelegraph) {
+      const pulse = 0.7 + 0.3 * Math.sin(this.time * 12);
+      const orbY = cy - tw * 2.5;
+      ctx.save();
+      const og = ctx.createRadialGradient(bx, orbY, 3, bx, orbY, tw * 1.45 * pulse);
+      og.addColorStop(0, "rgba(255, 250, 220, 0.95)");
+      og.addColorStop(0.45, "rgba(255, 58, 82, 0.85)");
+      og.addColorStop(1, "rgba(255, 30, 60, 0)");
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(bx, orbY, tw * 1.45 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 74, 98, 0.55)";
+      ctx.setLineDash([7, 6]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(bx, orbY);
+      ctx.lineTo(ax, cy - tw * 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (state?.a?.shieldTurns > 0) this._drawShieldDome(ctx, ax, cy - tw * 0.35, tw * 3.8, th * 4.4, state.a.perfectShield ? 1 : 0.85, !!state.a.perfectShield);
+    if (state?.b?.shieldTurns > 0) this._drawShieldDome(ctx, bx, cy - tw * 0.35, tw * 3.8, th * 4.4, 0.85, false);
 
     // Battle FX: arcing cannonballs, lightning storms, impact bursts, fireworks
     for (const fx of this.fx) {
@@ -1682,7 +2169,51 @@ export class WorldRenderer {
       const sx = fx.from === "A" ? ax : bx;
       const ex = fx.to === "A" ? ax : bx;
 
-      if (fx.kind === "aegis") {
+      if (fx.kind === "phase2") {
+        ctx.save();
+        ctx.font = "900 22px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = "rgba(10, 6, 20, 0.9)";
+        const label = "⚡ PHASE 2: " + fx.label;
+        ctx.strokeText(label, bx, cy - tw * 2.8 - t * 24);
+        ctx.fillStyle = "#ff5c93";
+        ctx.fillText(label, bx, cy - tw * 2.8 - t * 24);
+        ctx.restore();
+      } else if (fx.kind === "perfect_block") {
+        this._drawShieldDome(ctx, ax, cy - tw * 0.35, tw * (4.1 + t * 1.4), th * (4.6 + t * 1.4), 1 - t * 0.8, true);
+        ctx.save();
+        ctx.font = "900 22px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = "rgba(10, 14, 28, 0.92)";
+        const lbl = "★ PERFECT BLOCK! +25 ⚡";
+        ctx.strokeText(lbl, ax, cy - tw * 2.6 - t * 34);
+        ctx.fillStyle = "#ffe566";
+        ctx.fillText(lbl, ax, cy - tw * 2.6 - t * 34);
+        ctx.restore();
+      } else if (fx.kind === "orbital") {
+        if (t < 0.72) {
+          ctx.save();
+          for (let k = -2; k <= 2; k++) {
+            const lx = ex + k * tw * 0.7;
+            const bw = (14 - Math.abs(k) * 2) * (1 - t * 0.4);
+            const bg = ctx.createLinearGradient(lx - bw, 0, lx + bw, 0);
+            bg.addColorStop(0, "rgba(255, 200, 60, 0)");
+            bg.addColorStop(0.5, "rgba(255, 248, 195, 0.96)");
+            bg.addColorStop(1, "rgba(255, 200, 60, 0)");
+            ctx.fillStyle = bg;
+            ctx.fillRect(lx - bw, 0, bw * 2, cy + tw * 0.2);
+          }
+          ctx.restore();
+        }
+        ctx.strokeStyle = "rgba(255, 224, 96," + (1 - t).toFixed(2) + ")";
+        ctx.lineWidth = 5 * (1 - t);
+        ctx.beginPath();
+        ctx.ellipse(ex, cy, tw * (1.2 + t * 5), th * (1.2 + t * 5), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        this._drawDamageNumber(ctx, ex, cy - tw * 2.1 - t * 44, fx.dmg, true, fx.shielded, "#ffe566");
+      } else if (fx.kind === "aegis") {
         const cx = fx.side === "A" ? ax : bx;
         this._drawShieldDome(ctx, cx, cy - tw * 0.35, tw * (3.6 + t * 0.6), th * (4.2 + t * 0.6), 1 - t * 0.5);
         ctx.fillStyle = "#7effd4";
@@ -1764,19 +2295,39 @@ export class WorldRenderer {
     }
   }
 
-  _drawShieldDome(ctx, cx, cy, rx, ry, alpha = 0.85) {
+  _drawDamageSmoke(ctx, cx, cy, tw) {
+    ctx.save();
+    for (let i = 0; i < 5; i++) {
+      const age = (this.time * 0.75 + i * 0.2) % 1;
+      const sx = cx + Math.sin(this.time * 2 + i * 1.7) * tw * 0.6;
+      const sy = cy - age * tw * 1.7;
+      ctx.fillStyle = i % 2 === 0 ? "rgba(40, 36, 46," + ((1 - age) * 0.45).toFixed(2) + ")" : "rgba(255, 118, 42," + ((1 - age) * 0.75).toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 2 === 0 ? 7 + age * 10 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawShieldDome(ctx, cx, cy, rx, ry, alpha = 0.85, gold = false) {
     ctx.save();
     const grad = ctx.createRadialGradient(cx, cy - ry * 0.2, rx * 0.15, cx, cy, rx);
-    grad.addColorStop(0, "rgba(80, 245, 255, 0.05)");
-    grad.addColorStop(0.75, "rgba(80, 245, 255, " + (0.24 * alpha).toFixed(2) + ")");
-    grad.addColorStop(1, "rgba(120, 255, 240, " + (0.55 * alpha).toFixed(2) + ")");
+    if (gold) {
+      grad.addColorStop(0, "rgba(255, 232, 110, 0.08)");
+      grad.addColorStop(0.75, "rgba(255, 210, 70, " + (0.28 * alpha).toFixed(2) + ")");
+      grad.addColorStop(1, "rgba(255, 240, 140, " + (0.68 * alpha).toFixed(2) + ")");
+    } else {
+      grad.addColorStop(0, "rgba(80, 245, 255, 0.05)");
+      grad.addColorStop(0.75, "rgba(80, 245, 255, " + (0.24 * alpha).toFixed(2) + ")");
+      grad.addColorStop(1, "rgba(120, 255, 240, " + (0.55 * alpha).toFixed(2) + ")");
+    }
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "rgba(130, 252, 255," + (0.85 * alpha).toFixed(2) + ")";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = gold ? "rgba(255, 232, 120," + (0.95 * alpha).toFixed(2) + ")" : "rgba(130, 252, 255," + (0.85 * alpha).toFixed(2) + ")";
+    ctx.lineWidth = gold ? 2.8 : 2;
     ctx.stroke();
     ctx.restore();
   }

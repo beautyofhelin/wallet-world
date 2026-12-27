@@ -1,33 +1,28 @@
 # Wallet World
 
-Paste any public Solana address and it turns into a living isometric island city, built only from real mainnet data. Visit famous cities, collect supply boats for XP, unlock themes, and start a City vs City battle.
+Paste any public Solana address and it turns into a living isometric island. From there you build it up, defend it from pirate raiders, and fight your way through a 6-stage naval campaign. Everything is drawn from real mainnet data.
 
-![Wallet World island](screenshot.png)
+![Wallet World island with a Cannon Battery, an incoming raid wave and the Solana Sea campaign](screenshot.png)
 
 **Play:** https://beautyofhelin.github.io/wallet-world/
 
-## What it does
+## What's in the game
 
-- **Island cities from on-chain data.** SOL balance sets the citadel height, treasury glow and harbor piers. Recent transactions (up to the latest 100) set how many towers, houses, markets and bridges appear. The success rate decides between glowing shield pylons and smoky repair workshops. Activity tempo drives speed spires, boats and how fast the lighthouse beam turns. The address itself decides the coastline, trees, rocks and accent color, so every address gets its own island.
-- **Click any building** to see which on-chain stat built it.
-- **Rotate** with the buttons or Q / E, **zoom** with + / - or the mouse wheel, and drag to pan.
-- **City tiers:** Castaway Raft, Fishing Village, Harbor Town, Trade Port, Neon Metropolis, Solana Citadel and Whale Empire, with a progress bar to the next tier.
-- **Goals and badges:** 8 badges, saved in your browser. Some come from the wallet data you visit (SOL Vault, Whale Sighting, Clean Execution...), others from playing (Scout 3 Cities, Win Your First Clash, Harvest 5 Supply Boats).
-- **Supply boats and golden buoys** sail in every few seconds. Click them for +15 XP. Sound is off by default.
-- **4 themes:** Daylight, Sunset (50 XP), Neon Night (120 XP), Arctic Frost (200 XP). Locked themes show a short preview when clicked.
-- **Explore Cities:** one click to visit famous public addresses, including Helin's Harbor, toly.sol, the Wrapped SOL mint, Jupiter Aggregator v6, the Pump.fun program and the Percolator vault.
-- **Battle Arena:** pit any two public addresses against each other. Each city gets HP, ATK, DEF and SPD from its real data, explained in the panel. Watch cannon volleys, critical hits and HP bars, then download a 1200x630 battle card. Battles are deterministic: the same pair of snapshots always plays out the same way. SOL uses a log scale, so a busy smaller account can beat a quiet whale.
-- **Share:** download a 1200x630 island postcard or copy a link (`?wallet=<address>` or `?battle=<addressA>,<addressB>`).
+- **Your island comes from on-chain data.** SOL balance, recent transactions, success rate and activity tempo shape the citadel, towers, harbor and boats. The address itself sets the coastline and colors, so every address gets its own island. Click a building to see which stat built it.
+- **5 structures you build and upgrade, up to Lv 5 each.** Cannon Battery (auto-fires at raiders), Aegis Bastion (armor and shields), Trade Harbor (passive gold), Storm Spire (energy and storm damage) and Vault Monument (treasury, HP and attack). Each one shows up on the 3D island.
+- **Pirate raider waves.** Red warships sail in and hit your coast. Your cannons fire back, and you can click a raider to sink it for gold and XP. Supply ships and rare treasure galleons also pass by for you to harvest.
+- **Live 3D naval battles.** Two islands face off with cannon volleys, shields and storms. Enemies telegraph heavy attacks with a red warning. Raise Aegis Shield during that warning for a **Perfect Block** (+25 energy). The 4th ability, **Solar Orbital**, is an ultimate that unlocks at Commander Lv 3.
+- **Solana Sea Campaign, 6 stages.** Percolator Outpost, Harbor Guard Fleet, Pump.fun Foundry, Wrapped SOL Reef, then the whale bosses **toly.sol Whale Palace** and **Jupiter v6 Titan Citadel**. The bosses fight in multiple phases and will crush a fresh Lv 1 island, so you need to upgrade and time your blocks. Each stage gives up to 3 stars.
+- **Commander ranks Lv 1 to 5.** Castaway, Harbor Captain, Fleet Admiral, Sea Warlord and Solana Titan. Higher ranks unlock higher building levels and bonuses. There are also 10 badges and 4 themes.
+- **Raid & Explore.** Visit famous public addresses or raid any public wallet you paste.
+- **Saved in your browser.** Gold, buildings, ranks, stars and badges stay put between visits. You can reset them from the island panel.
+- **Share.** Download an island postcard or a battle card, or copy a link.
 
-## Data
+## Data and safety
 
-The page only reads public data with three JSON-RPC calls: `getBalance`, `getAccountInfo` and `getSignaturesForAddress` (limit 100). It never asks for a seed phrase, private key or wallet signature, and it never sends a transaction.
+No wallet connect. The page only reads public data with three JSON-RPC calls: `getBalance`, `getAccountInfo` and `getSignaturesForAddress` (limit 100). It never asks for a seed phrase, private key or signature, and it never sends a transaction. Gold and XP are just game points, not real SOL or tokens.
 
-It uses public Solana RPC endpoints that allow browser requests without a key. `getTokenAccountsByOwner` is not used, because the free public endpoint blocks it.
-
-If the public RPC is busy, the famous cities fall back to a saved snapshot in [`data/showcase.json`](data/showcase.json). The page then shows a banner like `Cached snapshot — slot 486552505` with the time it was read. You can also set your own RPC endpoint under "Custom RPC endpoint".
-
-Tempo is measured across the fetched window of recent transactions. If that window is shorter than an hour, it is scaled from one hour, so a short burst does not turn into an absurd rate.
+It uses public Solana RPC endpoints that allow browser requests without a key. If the public RPC is busy, the famous cities fall back to a saved snapshot in [`data/showcase.json`](data/showcase.json), and the page says so with the slot it was read at. You can set your own RPC endpoint under "Custom RPC".
 
 ## Run locally
 
@@ -42,10 +37,10 @@ Then open http://localhost:8000.
 ## Tests
 
 ```bash
-node --test test/*.test.mjs
+npm test
 ```
 
-The tests cover address checks, deterministic island generation, tier and badge logic, battle determinism and balance, and RPC parsing with the cached fallback.
+The tests cover address checks, deterministic island generation, the 5 island archetypes, the economy and building upgrades, commander ranks and badges, campaign boss scaling (a fresh Lv 1 island loses to toly.sol and Jupiter v6, a maxed Lv 5 fortress can win), Perfect Block and the Lv 3 ultimate, battle determinism, and RPC parsing with the cached fallback.
 
 ## License
 
