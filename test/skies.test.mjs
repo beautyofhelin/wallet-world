@@ -4,7 +4,7 @@ import {
   createSkyState, stepSky, skyLook, skyEffects, lockWeather, setWeather, phaseFor,
   clockLabel, sunElevation, pickNextWeather, DAY_LENGTH_SEC, WEATHER_ORDER,
 } from "../src/skies.js";
-import { gradePalette, celestialPosition } from "../src/render.js";
+import { gradePalette, celestialPosition, computeHorizonY, clampWaterPosition } from "../src/render.js";
 
 test("living sky clock, phases and sun elevation line up", () => {
   assert.equal(clockLabel(0), "00:00");
@@ -151,4 +151,21 @@ test("sun crosses the sky by day and moon by night", () => {
   const midnight = celestialPosition(skyLook(createSkyState({ time: 0.0 })), 1000, 500, 205);
   assert.equal(midnight.moon, true);
   assert.ok(midnight.y < 205);
+});
+
+test("horizon height leaves generous ocean behind island and water clamp keeps all 360-degree craft below horizon", () => {
+  const desktopH = computeHorizonY(1421, 763);
+  const portraitH = computeHorizonY(390, 844);
+  assert.ok(desktopH <= 763 * 0.26 && desktopH >= 763 * 0.23);
+  assert.ok(portraitH <= 844 * 0.25 && portraitH >= 844 * 0.22);
+
+  // Even for extreme back-orbit projections above the horizon (e.g. zoom 1.85x), craft never cross horizonY + minMargin
+  const originY = 763 * 0.63;
+  for (let i = 0; i < 32; i++) {
+    const angle = (i / 32) * Math.PI * 2;
+    const rawY = originY + Math.sin(angle) * 420; // far above horizon at sin(angle) = -1
+    const res = clampWaterPosition(rawY, originY, desktopH, 26);
+    assert.ok(res.y >= desktopH + 26, "ship y crossed horizon: " + res.y + " vs " + (desktopH + 26));
+    assert.ok(res.depthScale >= 0.7 && res.depthScale <= 1, "depthScale out of range: " + res.depthScale);
+  }
 });

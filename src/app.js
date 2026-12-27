@@ -1692,6 +1692,29 @@ window.__walletWorld = {
     battle: battleState ? { round: battleState.round, done: battleState.done, winner: battleState.winner, telegraph: battleState.enemyTelegraph } : null,
   }),
   spawnRaider: () => renderer.spawnRaider(),
+  getWaterMetrics: () => ({
+    horizonY: renderer._horizonY,
+    originY: renderer._lastOrigin?.y,
+    islandBackY: renderer._lastIslandBackY,
+    boats: renderer.boats.map((b) => ({ id: b.id, angle: b.angle, screenX: b.screenX, screenY: b.screenY })),
+    fleetShips: renderer.fleetShips.map((s) => ({ type: s.type, angle: s.angle, screenX: s.screenX, screenY: s.screenY })),
+    raiders: renderer.raiders.map((r) => ({ id: r.id, angle: r.angle, screenX: r.screenX, screenY: r.screenY })),
+  }),
+  setOrbitAngle: (angle, spread = 0) => {
+    renderer.boats.forEach((b, i) => { b.angle = angle + i * spread; });
+    renderer.fleetShips.forEach((s, i) => { s.angle = angle + (i + 0.5) * spread; });
+    renderer.raiders.forEach((r, i) => { r.angle = angle + i * spread; });
+    renderer.render();
+  },
+  setFleetDemo: (fleet) => {
+    renderer.setFleetLevels(fleet);
+    renderer.render();
+  },
+  setTheme: (theme) => {
+    renderer.setTheme(theme);
+    renderer.setSky(null);
+    renderer.render();
+  },
 };
 
 boot();

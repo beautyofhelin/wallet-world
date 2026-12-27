@@ -178,6 +178,24 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+export function computeHorizonY(w, h) {
+  return h * (w < h ? 0.24 : 0.25);
+}
+
+export function clampWaterPosition(y, originY, horizonY, minMargin = 24) {
+  const minWaterY = horizonY + minMargin;
+  if (y >= originY) {
+    return { y: Math.max(minWaterY, y), depthScale: 1 };
+  }
+  const span = Math.max(12, originY - minWaterY);
+  const rawBack = originY - y;
+  const compressed = span * 0.86 * (rawBack / (rawBack + span * 0.42));
+  const finalY = Math.max(minWaterY, originY - compressed);
+  const t = clamp((originY - finalY) / span, 0, 1);
+  const depthScale = 1 - t * 0.28;
+  return { y: finalY, depthScale };
+}
+
 export class WorldRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -940,7 +958,8 @@ export class WorldRenderer {
     const look = this._look();
     const pal = look ? gradePalette(basePal, look, this.theme) : basePal;
     this._frameLook = look;
-    const horizonY = h * 0.41;
+    const horizonY = computeHorizonY(w, h);
+    this._horizonY = horizonY;
 
     ctx.save();
     if (this.shake > 0 && opts.interactive) {
@@ -993,7 +1012,7 @@ export class WorldRenderer {
         const twinkle = 0.45 + 0.55 * Math.sin(this.time * 2.1 + s.phase);
         ctx.fillStyle = "rgba(230, 245, 255," + (twinkle * starAmt).toFixed(2) + ")";
         ctx.beginPath();
-        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.arc(s.x * w, (s.y / 0.36) * (horizonY * 0.9), s.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1003,7 +1022,7 @@ export class WorldRenderer {
       ctx.save();
       for (let band = 0; band < 3; band++) {
         ctx.beginPath();
-        const baseY = h * (0.09 + band * 0.055);
+        const baseY = horizonY * (0.26 + band * 0.2);
         ctx.moveTo(0, baseY);
         for (let x = 0; x <= w; x += 28) {
           const wave = Math.sin(x * 0.006 + this.time * (0.5 + band * 0.15) + band) * 18;
@@ -1024,7 +1043,7 @@ export class WorldRenderer {
 
     // Sun or Crescent Moon
     let celX = this.theme === "sunset" ? w * 0.74 : w * 0.8;
-    let celY = this.theme === "sunset" ? horizonY - 22 : h * 0.16;
+    let celY = this.theme === "sunset" ? horizonY - 16 : horizonY * 0.48;
     let showMoon = this.theme === "neon";
     let celAlpha = 1;
     if (look) {
@@ -1035,7 +1054,7 @@ export class WorldRenderer {
       celAlpha = body.alpha * (1 - look.cloud * 0.55) * (1 - look.fog * 0.7);
       this._celX = celX;
       if (celAlpha <= 0.02) {
-        this._drawSkyClouds(ctx, w, h, pal, look);
+        this._drawSkyClouds(ctx, w, h, horizonY, pal, look);
         return;
       }
       ctx.save();
@@ -1071,70 +1090,83 @@ export class WorldRenderer {
     }
     if (look) ctx.restore();
 
-    this._drawSkyClouds(ctx, w, h, pal, look);
+    this._drawSkyClouds(ctx, w, h, horizonY, pal, look);
   }
 
-  _drawSkyClouds(ctx, w, h, pal, look) {
-    // Soft sculpted clouds (Daylight & Sunset)
+  _drawSkyClouds(ctx, w, h, horizonY, pal, look) {
+    // Soft, multi-puff feathered translucent clouds (zero flat outlines)
     if (this.theme === "day" || this.theme === "sunset" || look) {
+      const drawSoftPuff = (px, py, rx, ry, r, g, b, alpha) => {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.scale(1, ry / rx);
+        const grad = ctx.createRadialGradient(0, -rx * 0.12, rx * 0.08, 0, 0, rx);
+        grad.addColorStop(0, "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")");
+        grad.addColorStop(0.58, "rgba(" + r + "," + g + "," + b + "," + (alpha * 0.68).toFixed(3) + ")");
+        grad.addColorStop(1, "rgba(" + r + "," + g + "," + b + ",0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
       for (const c of this.clouds) {
         const cx = c.x * w;
-        const cy = c.y * h;
-        const s = c.scale * (w / 900);
+        const fracY = clamp((c.y - 0.06) / 0.13, 0, 1);
+        const cy = horizonY * (0.28 + fracY * 0.36);
+        const s = c.scale * clamp(w / 1080, 0.55, 1.05);
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(s, s);
+
+        let cr = 255, cg = 255, cb = 255, baseAlpha = 0.58;
+        let ur = 195, ug = 216, ub = 236;
         if (look) {
-          const dark = Math.min(1, look.cloud * 0.7 + look.storm * 0.6);
-          const cr = Math.round(255 - dark * 150 - look.night * 120 * (1 - dark));
-          const cg = Math.round(255 - dark * 140 - look.night * 110 * (1 - dark));
-          const cb = Math.round(255 - dark * 115 - look.night * 80 * (1 - dark));
-          const warm = look.twilight * 0.6;
-          ctx.fillStyle = "rgba(" + Math.round(cr + (255 - cr) * warm * 0.2) + ", " + Math.round(cg - warm * 30) + ", " + Math.round(cb - warm * 60) + ", " + (0.62 + look.cloud * 0.3).toFixed(2) + ")";
-        } else {
-          ctx.fillStyle = this.theme === "sunset" ? "rgba(255, 205, 178, 0.42)" : "rgba(255, 255, 255, 0.72)";
+          const dark = Math.min(1, look.cloud * 0.65 + look.storm * 0.55);
+          const warm = look.twilight * 0.65;
+          cr = Math.round(clamp(255 - dark * 135 - look.night * 120 * (1 - dark) + warm * 25, 40, 255));
+          cg = Math.round(clamp(255 - dark * 128 - look.night * 110 * (1 - dark) - warm * 28, 42, 255));
+          cb = Math.round(clamp(255 - dark * 105 - look.night * 80 * (1 - dark) - warm * 58, 52, 255));
+          ur = Math.round(cr * 0.82);
+          ug = Math.round(cg * 0.84);
+          ub = Math.round(Math.min(255, cb * 0.92));
+          baseAlpha = 0.44 + look.cloud * 0.24;
+        } else if (this.theme === "sunset") {
+          cr = 255; cg = 218; cb = 186; baseAlpha = 0.48;
+          ur = 196; ug = 128; ub = 148;
         }
-        // Soft shadowed underside belly
-        ctx.beginPath();
-        ctx.ellipse(2, 11, 45, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Main sculpted puffs
-        ctx.beginPath();
-        ctx.ellipse(0, 7, 44, 13, 0, 0, Math.PI * 2);
-        ctx.ellipse(-19, -1, 23, 16, 0, 0, Math.PI * 2);
-        ctx.ellipse(9, -6, 29, 20, 0, 0, Math.PI * 2);
-        ctx.ellipse(30, 3, 19, 13, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Sunlit warm/bright top rim highlight
-        ctx.fillStyle = this.theme === "sunset"
-          ? "rgba(255, 230, 195, 0.36)"
-          : (look && look.night > 0.5 ? "rgba(180, 215, 255, 0.14)" : "rgba(255, 255, 255, 0.42)");
-        ctx.beginPath();
-        ctx.ellipse(-18, -6, 17, 9, -0.15, 0, Math.PI * 2);
-        ctx.ellipse(9, -12, 22, 11, 0.08, 0, Math.PI * 2);
-        ctx.ellipse(28, -2, 12, 6, 0.15, 0, Math.PI * 2);
-        ctx.fill();
+
+        // Gentle shaded underside puffs
+        drawSoftPuff(-16, 7, 30, 12, ur, ug, ub, baseAlpha * 0.45);
+        drawSoftPuff(14, 8, 32, 12, ur, ug, ub, baseAlpha * 0.45);
+        // Layered billowing translucent cloud puffs
+        drawSoftPuff(-30, 3, 24, 13, cr, cg, cb, baseAlpha * 0.78);
+        drawSoftPuff(-10, -4, 28, 17, cr, cg, cb, baseAlpha * 0.92);
+        drawSoftPuff(14, -6, 32, 19, cr, cg, cb, baseAlpha * 0.95);
+        drawSoftPuff(34, 2, 22, 13, cr, cg, cb, baseAlpha * 0.76);
+        drawSoftPuff(2, 5, 36, 13, cr, cg, cb, baseAlpha * 0.82);
+        // Sunlit top wisps
+        drawSoftPuff(12, -11, 20, 9, 255, 252, 245, baseAlpha * 0.42);
+        drawSoftPuff(-11, -8, 16, 8, 255, 252, 245, baseAlpha * 0.36);
         ctx.restore();
       }
       if (look && look.cloud > 0.45) {
         // Heavy cloud deck rolling in with rain and storms
         const cover = (look.cloud - 0.45) / 0.55;
         ctx.save();
-        const deck = ctx.createLinearGradient(0, 0, 0, h * 0.3);
+        const deckH = horizonY * 1.02;
+        const deck = ctx.createLinearGradient(0, 0, 0, deckH);
         const shade = Math.round(70 - look.storm * 35 - look.night * 30);
-        deck.addColorStop(0, "rgba(" + shade + ", " + (shade + 6) + ", " + (shade + 18) + ", " + (cover * 0.82).toFixed(2) + ")");
+        deck.addColorStop(0, "rgba(" + shade + ", " + (shade + 6) + ", " + (shade + 18) + ", " + (cover * 0.78).toFixed(2) + ")");
         deck.addColorStop(1, "rgba(" + shade + ", " + (shade + 6) + ", " + (shade + 18) + ", 0)");
         ctx.fillStyle = deck;
-        ctx.fillRect(0, 0, w, h * 0.3);
+        ctx.fillRect(0, 0, w, deckH);
         for (let i = 0; i < 7; i++) {
           const cx = (((i / 7) + this.time * (0.006 + look.wind * 0.012)) % 1.2 - 0.1) * w;
-          const cy = h * (0.05 + (i % 3) * 0.05);
+          const cy = horizonY * (0.22 + (i % 3) * 0.22);
           const rr = w * (0.09 + (i % 3) * 0.03);
-          ctx.fillStyle = "rgba(" + (shade - 10) + ", " + (shade - 4) + ", " + (shade + 8) + ", " + (cover * 0.55).toFixed(2) + ")";
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, rr, rr * 0.32, 0, 0, Math.PI * 2);
-          ctx.ellipse(cx + rr * 0.5, cy + rr * 0.08, rr * 0.6, rr * 0.26, 0, 0, Math.PI * 2);
-          ctx.fill();
+          drawSoftPuff(cx, cy, rr, rr * 0.32, Math.max(20, shade - 10), Math.max(24, shade - 4), Math.max(34, shade + 8), cover * 0.46);
         }
         ctx.restore();
       }
@@ -1150,13 +1182,18 @@ export class WorldRenderer {
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, horizonY, w, h - horizonY);
 
-    // Subtle horizon mist glow
-    const mist = ctx.createLinearGradient(0, horizonY - 10, 0, horizonY + 26);
-    mist.addColorStop(0, "rgba(255,255,255,0)");
-    mist.addColorStop(0.4, this.theme === "neon" ? "rgba(56, 220, 255, 0.14)" : "rgba(255, 240, 215, 0.22)");
-    mist.addColorStop(1, "rgba(255,255,255,0)");
+    // Soft atmospheric sea-mist horizon blend so sky melts naturally into distant ocean
+    const mistCol = parseColor(pal.skyHorizon) || [184, 228, 249, 1];
+    const mistTop = "rgba(" + Math.round(mistCol[0]) + "," + Math.round(mistCol[1]) + "," + Math.round(mistCol[2]) + ",0)";
+    const mistPeak = "rgba(" + Math.round(mistCol[0]) + "," + Math.round(mistCol[1]) + "," + Math.round(mistCol[2]) + "," + (this.theme === "neon" ? "0.38" : "0.62") + ")";
+    const mistLow = "rgba(" + Math.round(mistCol[0]) + "," + Math.round(mistCol[1]) + "," + Math.round(mistCol[2]) + "," + (this.theme === "neon" ? "0.14" : "0.22") + ")";
+    const mist = ctx.createLinearGradient(0, horizonY - 26, 0, horizonY + 42);
+    mist.addColorStop(0, mistTop);
+    mist.addColorStop(0.38, mistPeak);
+    mist.addColorStop(0.64, mistLow);
+    mist.addColorStop(1, mistTop);
     ctx.fillStyle = mist;
-    ctx.fillRect(0, horizonY - 10, w, 36);
+    ctx.fillRect(0, horizonY - 26, w, 68);
 
     // Deep abyss vignette along bottom & side edges for depth
     const depthVig = ctx.createRadialGradient(w * 0.5, horizonY + (h - horizonY) * 0.35, w * 0.12, w * 0.5, h * 0.72, w * 0.75);
@@ -1166,35 +1203,61 @@ export class WorldRenderer {
     ctx.fillStyle = depthVig;
     ctx.fillRect(0, horizonY, w, h - horizonY);
 
-    // Shimmering specular sun/moon reflection column on water
+    // Soft organic feathered sun/moon shimmer on the water (zero straight trapezoid edges)
     const celX = this._frameLook && this._celX != null ? this._celX : this.theme === "sunset" ? w * 0.74 : w * 0.8;
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY, w, h - horizonY);
+    ctx.clip();
     const cloudFade = this._frameLook ? Math.max(0.18, 1 - this._frameLook.cloud * 0.68) : 1;
-    const refGrad = ctx.createLinearGradient(celX, horizonY, celX, h);
     const isWarm = this.theme === "sunset" || (this._frameLook && this._frameLook.twilight > 0.3);
     const isNight = this.theme === "neon" || (this._frameLook && this._frameLook.night > 0.45);
-    refGrad.addColorStop(0, isWarm ? "rgba(255, 198, 128," + (0.34 * cloudFade).toFixed(2) + ")" : isNight ? "rgba(130, 218, 255," + (0.24 * cloudFade).toFixed(2) + ")" : "rgba(255, 248, 210," + (0.26 * cloudFade).toFixed(2) + ")");
-    refGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = refGrad;
-    ctx.beginPath();
-    ctx.moveTo(celX - 28, horizonY);
-    ctx.lineTo(celX + 28, horizonY);
-    ctx.lineTo(celX + 120, h);
-    ctx.lineTo(celX - 120, h);
-    ctx.closePath();
-    ctx.fill();
+    const rgb = isWarm ? "255, 206, 140" : isNight ? "136, 220, 255" : "255, 249, 220";
 
-    ctx.globalAlpha = cloudFade;
-    for (let i = 0; i < 22; i++) {
-      const t = i / 22;
-      const y = horizonY + 6 + Math.pow(t, 1.15) * (h - horizonY - 12);
-      const spread = 14 + t * 72;
-      const waveX = Math.sin(this.time * 2.1 + i * 1.4) * (5 + t * 18);
-      const segW = spread * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 1.6 + i * 0.9)));
-      ctx.fillStyle = i % 3 === 0 ? "rgba(255, 255, 240, 0.72)" : pal.shimmer;
-      ctx.beginPath();
-      ctx.roundRect(celX + waveX - segW * 0.5, y, segW, 1.6 + t * 2.1, 2);
-      ctx.fill();
+    // Feathered horizon-surface glow
+    ctx.save();
+    ctx.translate(celX, horizonY + 14);
+    ctx.scale(2.1, 0.65);
+    const topGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, 78);
+    topGlow.addColorStop(0, "rgba(" + rgb + "," + (0.28 * cloudFade).toFixed(3) + ")");
+    topGlow.addColorStop(0.52, "rgba(" + rgb + "," + (0.11 * cloudFade).toFixed(3) + ")");
+    topGlow.addColorStop(1, "rgba(" + rgb + ",0)");
+    ctx.fillStyle = topGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Soft deep-water diffuse reflection aura
+    ctx.save();
+    ctx.translate(celX, horizonY + (h - horizonY) * 0.32);
+    ctx.scale(0.85, 1.55);
+    const midGlow = ctx.createRadialGradient(0, 0, 6, 0, 0, (h - horizonY) * 0.34);
+    midGlow.addColorStop(0, "rgba(" + rgb + "," + (0.12 * cloudFade).toFixed(3) + ")");
+    midGlow.addColorStop(0.6, "rgba(" + rgb + "," + (0.04 * cloudFade).toFixed(3) + ")");
+    midGlow.addColorStop(1, "rgba(" + rgb + ",0)");
+    ctx.fillStyle = midGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, (h - horizonY) * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Organic feathered horizontal wave glints
+    for (let i = 0; i < 24; i++) {
+      const t = i / 24;
+      const y = horizonY + 5 + Math.pow(t, 1.25) * (h - horizonY - 16);
+      const spread = 16 + t * 58;
+      const waveX = Math.sin(this.time * 1.9 + i * 1.45) * (6 + t * 18) + Math.cos(this.time * 1.1 + i * 2.1) * (4 + t * 10);
+      const segW = spread * (0.32 + 0.68 * Math.abs(Math.sin(this.time * 1.5 + i * 0.92)));
+      const x0 = celX + waveX - segW * 0.5;
+      const x1 = x0 + segW;
+      const alpha = cloudFade * (1 - t * 0.62) * (i % 3 === 0 ? 0.52 : 0.30);
+      const g = ctx.createLinearGradient(x0, y, x1, y);
+      g.addColorStop(0, "rgba(" + rgb + ",0)");
+      g.addColorStop(0.5, "rgba(" + rgb + "," + alpha.toFixed(3) + ")");
+      g.addColorStop(1, "rgba(" + rgb + ",0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, y, segW, 1.3 + t * 1.6);
     }
     ctx.restore();
 
@@ -1271,16 +1334,24 @@ export class WorldRenderer {
 
   _drawSingleIsland(ctx, w, h, pal, opts) {
     const island = this.island;
-    const baseScale = Math.min(w / 760, h / 500);
-    const z = opts.interactive ? this.zoom : 1.08;
+    const baseScale = Math.min(w / 840, h / 560);
+    const z = opts.interactive ? this.zoom : 1.05;
     const tw = 56 * baseScale * z;
     const th = 28 * baseScale * z;
     const originX = w * 0.5 + (opts.interactive ? this.panX : 0);
-    const originY = h * 0.58 + (opts.interactive ? this.panY : 0);
+    const originY = h * 0.63 + (opts.interactive ? this.panY : 0);
 
     if (opts.interactive) {
       this.hitBoxes = [];
       this._lastOrigin = { x: originX, y: originY, tw, th };
+      const s = island.size - 1;
+      const corners = [
+        this._project(0, 0, island.size, originX, originY, tw, th).y,
+        this._project(s, 0, island.size, originX, originY, tw, th).y,
+        this._project(0, s, island.size, originX, originY, tw, th).y,
+        this._project(s, s, island.size, originX, originY, tw, th).y,
+      ];
+      this._lastIslandBackY = Math.min(...corners);
     }
 
     // Expanding water ripple on island reveal
@@ -1295,9 +1366,12 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Back boats & patrolling warships (behind island)
+    // Back boats, warships & raiders (behind island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, false);
     this._drawFleetShips(ctx, island.size, originX, originY, tw, th, false);
+    if (opts.interactive) {
+      this._drawRaiders(ctx, island.size, originX, originY, tw, th, false);
+    }
 
     // Draw full island (terrain, piers, bridges, trees, buildings)
     this._drawIslandBody(ctx, island, this.metrics, originX, originY, tw, th, pal, {
@@ -1307,11 +1381,11 @@ export class WorldRenderer {
       hoverId: this.hoverId,
     });
 
-    // Front boats & patrolling warships (in front of island)
+    // Front boats, warships & raiders (in front of island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, true);
     this._drawFleetShips(ctx, island.size, originX, originY, tw, th, true);
     if (opts.interactive) {
-      this._drawRaiders(ctx, island.size, originX, originY, tw, th);
+      this._drawRaiders(ctx, island.size, originX, originY, tw, th, true);
       this._drawHomeShots(ctx);
     }
   }
@@ -1558,26 +1632,51 @@ export class WorldRenderer {
       ctx.restore();
     }
 
+    // Subtle per-tile organic shade variation so sand/grass feel natural, not plastic clones
+    const isNatural = tile.kind === "sand" || tile.kind === "grass" || (!tile.kind || tile.kind === "land");
+    const tileSeed = (((tile.x || 0) * 37 + (tile.y || 0) * 17) % 11) / 11 - 0.5;
+    const variedTop = isNatural ? scaleColor(topColor, 1 + tileSeed * 0.065) : topColor;
+    const variedLow = isNatural ? scaleColor(leftColor, 1 + tileSeed * 0.045) : leftColor;
+
     // Top diamond with subtle gradient shading
     const tGrad = ctx.createLinearGradient(x - hw, topY - hh, x + hw, topY + hh);
-    tGrad.addColorStop(0, topColor);
-    tGrad.addColorStop(1, leftColor);
+    tGrad.addColorStop(0, variedTop);
+    tGrad.addColorStop(1, isNatural ? mixColors(variedTop, variedLow, 0.52) : variedLow);
     ctx.fillStyle = tile.kind === "raft" ? topColor : tGrad;
     this._diamondPath(ctx, x, topY, hw, hh);
     ctx.fill();
 
-    // Sunlit bevel edge highlight on NW & NE upper edges
+    // Subtle organic surface texture on natural sand & grass tiles
+    if (isNatural && tw > 22) {
+      ctx.save();
+      if (tile.kind === "sand") {
+        ctx.strokeStyle = "rgba(255, 246, 214, 0.16)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(x - hw * 0.34, topY + tileSeed * hh * 0.3);
+        ctx.quadraticCurveTo(x, topY + (tileSeed * 0.3 - 0.14) * hh, x + hw * 0.32, topY + tileSeed * hh * 0.25);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = tileSeed > 0 ? "rgba(255, 255, 230, 0.08)" : "rgba(18, 52, 26, 0.09)";
+        ctx.beginPath();
+        ctx.ellipse(x + tileSeed * hw * 0.45, topY - tileSeed * hh * 0.3, hw * 0.24, hh * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Soft sunlit bevel edge highlight (crisp for tech/marble, gentle for natural terrain)
     ctx.strokeStyle = tile.kind === "circuit" || tile.kind === "core-pad"
       ? pal.circuitGlow
-      : "rgba(255, 252, 232, 0.32)";
-    ctx.lineWidth = tile.kind === "core-pad" ? 1.5 : 1.05;
+      : isNatural ? "rgba(255, 252, 232, 0.12)" : "rgba(255, 252, 232, 0.22)";
+    ctx.lineWidth = tile.kind === "core-pad" ? 1.5 : isNatural ? 0.75 : 0.95;
     ctx.beginPath();
     ctx.moveTo(x - hw, topY);
     ctx.lineTo(x, topY - hh);
     ctx.lineTo(x + hw, topY);
     ctx.stroke();
-    ctx.strokeStyle = "rgba(12, 22, 38, 0.22)";
-    ctx.lineWidth = 0.75;
+    ctx.strokeStyle = isNatural ? "rgba(12, 22, 38, 0.07)" : "rgba(12, 22, 38, 0.14)";
+    ctx.lineWidth = isNatural ? 0.55 : 0.7;
     ctx.beginPath();
     ctx.moveTo(x - hw, topY);
     ctx.lineTo(x, topY + hh);
@@ -2293,21 +2392,27 @@ export class WorldRenderer {
     ctx.fill();
 
     for (let cone = 0; cone < 2; cone++) {
-      const a = rot + cone * Math.PI;
-      const depthAlpha = (0.42 + 0.38 * Math.max(0, Math.sin(a))) * Math.min(1, 0.52 * nightBoost);
+      // 3D horizontal plane sweep projected onto isometric view (sweeps across sea & island, never up into sky)
+      const theta = rot + cone * Math.PI;
+      const dx = Math.cos(theta);
+      const dy = Math.sin(theta) * 0.26 + 0.16;
+      const a = Math.atan2(dy, dx);
+      const foreshorten = 0.48 + 0.52 * Math.abs(dx);
+      const len = beamLen * foreshorten;
+      const depthAlpha = (0.34 + 0.36 * Math.max(0, Math.sin(theta))) * Math.min(1, 0.48 * nightBoost);
       ctx.save();
       ctx.translate(x, lampY);
       ctx.rotate(a);
-      const bGrad = ctx.createLinearGradient(0, 0, beamLen, 0);
+      const bGrad = ctx.createLinearGradient(0, 0, len, 0);
       bGrad.addColorStop(0, isProgram ? "rgba(96, 248, 255," + depthAlpha.toFixed(2) + ")" : "rgba(255, 244, 178," + depthAlpha.toFixed(2) + ")");
-      bGrad.addColorStop(0.55, isProgram ? "rgba(60, 210, 255," + (depthAlpha * 0.42).toFixed(2) + ")" : "rgba(255, 232, 145," + (depthAlpha * 0.42).toFixed(2) + ")");
+      bGrad.addColorStop(0.5, isProgram ? "rgba(60, 210, 255," + (depthAlpha * 0.38).toFixed(2) + ")" : "rgba(255, 232, 145," + (depthAlpha * 0.38).toFixed(2) + ")");
       bGrad.addColorStop(1, "rgba(255, 242, 168, 0)");
       ctx.fillStyle = bGrad;
       ctx.beginPath();
-      ctx.moveTo(0, -2.5);
-      ctx.lineTo(beamLen, -tw * 0.46);
-      ctx.lineTo(beamLen, tw * 0.46);
-      ctx.lineTo(0, 2.5);
+      ctx.moveTo(0, -2.2);
+      ctx.lineTo(len, -tw * 0.38);
+      ctx.lineTo(len, tw * 0.38);
+      ctx.lineTo(0, 2.2);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -2481,6 +2586,13 @@ export class WorldRenderer {
   }
 
   _drawBoats(ctx, size, originX, originY, tw, th, pal, frontLayer) {
+    const horizonY = this._horizonY ?? 0;
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
     for (const b of this.boats) {
       if (b.respawn > 0) continue;
       const gx = (size - 1) / 2 + Math.cos(b.angle) * b.orbitRx;
@@ -2489,19 +2601,21 @@ export class WorldRenderer {
       const isFront = p.y >= originY;
       if (isFront !== frontLayer) continue;
 
-      const bob = Math.sin(this.time * 3 + b.angle * 2) * 2;
+      const clamped = clampWaterPosition(p.y, originY, horizonY, 26);
+      const persp = clamped.depthScale;
+      const bob = Math.sin(this.time * 3 + b.angle * 2) * 1.8 * persp;
       const bx = p.x;
-      const by = p.y + bob;
+      const by = Math.max(horizonY + 22, clamped.y + bob);
       b.screenX = bx;
       b.screenY = by;
 
       // V-shaped water wake
       ctx.strokeStyle = "rgba(220, 248, 255, 0.38)";
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3 * persp;
       ctx.beginPath();
-      ctx.moveTo(bx - 16, by + 4);
-      ctx.lineTo(bx, by + 1);
-      ctx.lineTo(bx - 14, by - 3);
+      ctx.moveTo(bx - 16 * persp, by + 4 * persp);
+      ctx.lineTo(bx, by + 1 * persp);
+      ctx.lineTo(bx - 14 * persp, by - 3 * persp);
       ctx.stroke();
 
       // Golden glowing lantern aura for harvestable cargo ships (NO ugly black '+' circles!)
@@ -2529,7 +2643,7 @@ export class WorldRenderer {
 
       const isLeg = b.supply && b.tier === "legendary";
       const isGold = b.supply && b.tier === "gold";
-      const sc = isLeg ? 1.38 : isGold ? 1.15 : 1;
+      const sc = (isLeg ? 1.38 : isGold ? 1.15 : 1) * persp;
       ctx.fillStyle = isLeg ? "#7a1628" : isGold ? "#9e5c1f" : "#6b4226";
       ctx.beginPath();
       ctx.moveTo(bx - 11 * sc, by);
@@ -2562,20 +2676,31 @@ export class WorldRenderer {
       if (b.supply) {
         ctx.fillStyle = isLeg ? "#ff6ec7" : isGold ? "#ffe36e" : "#ffb969";
         ctx.beginPath();
-        ctx.arc(bx - 1, by - 17 * sc, isLeg ? 3.8 : 2.8, 0, Math.PI * 2);
+        ctx.arc(bx - 1, by - 17 * sc, (isLeg ? 3.8 : 2.8) * persp, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    ctx.restore();
   }
 
-  _drawRaiders(ctx, size, originX, originY, tw, th) {
+  _drawRaiders(ctx, size, originX, originY, tw, th, frontLayer = true) {
+    const horizonY = this._horizonY ?? 0;
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
     for (const r of this.raiders) {
       const gx = (size - 1) / 2 + Math.cos(r.angle) * r.dist;
       const gy = (size - 1) / 2 + Math.sin(r.angle) * (r.dist * 0.86);
       const p = this._project(gx, gy, size, originX, originY, tw, th);
-      const bob = Math.sin(this.time * 4.5 + r.angle) * 2.2;
+      const isFront = p.y >= originY;
+      if (isFront !== frontLayer) continue;
+      const clamped = clampWaterPosition(p.y, originY, horizonY, 32);
+      const bob = Math.sin(this.time * 4.5 + r.angle) * 2.0 * clamped.depthScale;
       const rx = p.x;
-      const ry = p.y + bob;
+      const ry = Math.max(horizonY + 28, clamped.y + bob);
       r.screenX = rx;
       r.screenY = ry;
       const pulse = 0.55 + 0.45 * Math.sin(this.time * 6);
@@ -2615,6 +2740,7 @@ export class WorldRenderer {
       ctx.fillRect(rx - bw / 2 + 1, ry - 35, (bw - 2) * pct, 4);
       ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawHomeShots(ctx) {
@@ -2842,15 +2968,25 @@ export class WorldRenderer {
 
   _drawFleetShips(ctx, size, originX, originY, tw, th, frontLayer) {
     if (!this.fleetShips.length) return;
+    const horizonY = this._horizonY ?? 0;
     const scale = clamp(tw / 54, 0.65, 1.15);
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
     for (const ship of this.fleetShips) {
       const gx = size * 0.5 + Math.cos(ship.angle) * ship.radius;
       const gy = size * 0.5 + Math.sin(ship.angle) * ship.radius;
       const p = this._project(gx, gy, size, originX, originY, tw, th);
       const isFront = p.y >= originY + th * 0.1;
       if (isFront !== frontLayer) continue;
+      const clamped = clampWaterPosition(p.y, originY, horizonY, 28);
+      const sy = Math.max(horizonY + 24, clamped.y);
+      const shipScale = scale * clamped.depthScale;
       ship.screenX = p.x;
-      ship.screenY = p.y;
+      ship.screenY = sy;
       const nextP = this._project(
         size * 0.5 + Math.cos(ship.angle + ship.speed * 0.15) * ship.radius,
         size * 0.5 + Math.sin(ship.angle + ship.speed * 0.15) * ship.radius,
@@ -2864,18 +3000,19 @@ export class WorldRenderer {
       // Animated V-shaped ocean wake trail behind patrolling warship
       ctx.save();
       const wakeDir = -dir;
-      const wakeLen = tw * (0.72 + scale * 0.35);
+      const wakeLen = tw * (0.72 + shipScale * 0.35) * clamped.depthScale;
       ctx.strokeStyle = "rgba(225, 250, 255, 0.44)";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5 * clamped.depthScale;
       ctx.beginPath();
-      ctx.moveTo(p.x + wakeDir * 6, p.y + 5);
-      ctx.lineTo(p.x + wakeDir * wakeLen, p.y + 12 + Math.sin(this.time * 4 + ship.angle) * 2);
-      ctx.moveTo(p.x + wakeDir * 6, p.y + 7);
-      ctx.lineTo(p.x + wakeDir * (wakeLen * 0.85), p.y + 2 - Math.sin(this.time * 4 + ship.angle) * 2);
+      ctx.moveTo(p.x + wakeDir * 6, sy + 5 * clamped.depthScale);
+      ctx.lineTo(p.x + wakeDir * wakeLen, sy + (12 + Math.sin(this.time * 4 + ship.angle) * 2) * clamped.depthScale);
+      ctx.moveTo(p.x + wakeDir * 6, sy + 7 * clamped.depthScale);
+      ctx.lineTo(p.x + wakeDir * (wakeLen * 0.85), sy + (2 - Math.sin(this.time * 4 + ship.angle) * 2) * clamped.depthScale);
       ctx.stroke();
       ctx.restore();
-      this._drawWarshipModel(ctx, p.x, p.y, ship.type, ship.level, dir, scale);
+      this._drawWarshipModel(ctx, p.x, sy, ship.type, ship.level, dir, shipScale);
     }
+    ctx.restore();
   }
 
   _drawMuzzleFlash(ctx, x, y, r, color = "#fff2a6") {
@@ -2957,15 +3094,23 @@ export class WorldRenderer {
 
     // Player's built 3D Naval Fleet warships sailing in combat formation beside Island A!
     const fleetA = state?.a?.fleet || this.fleetLevels;
+    const bHorizon = this._horizonY ?? 0;
     const shipSlots = {
-      gunboat: { x: ax + tw * 3.15, y: cy + th * 2.15 },
-      destroyer: { x: ax + tw * 2.6, y: cy - th * 1.95 },
-      dreadnought: { x: ax + tw * 3.65, y: cy + th * 0.15 },
+      gunboat: { x: ax + tw * 3.15, y: clampWaterPosition(cy + th * 2.15, cy, bHorizon, 26).y },
+      destroyer: { x: ax + tw * 2.6, y: clampWaterPosition(cy - th * 1.95, cy, bHorizon, 26).y },
+      dreadnought: { x: ax + tw * 3.65, y: clampWaterPosition(cy + th * 0.15, cy, bHorizon, 26).y },
     };
     const shipScale = clamp(scale * 0.96, 0.62, 1.05);
+    ctx.save();
+    if (this._horizonY != null) {
+      ctx.beginPath();
+      ctx.rect(0, this._horizonY, ctx.canvas.width, ctx.canvas.height);
+      ctx.clip();
+    }
     if (fleetA?.destroyer > 0) this._drawWarshipModel(ctx, shipSlots.destroyer.x, shipSlots.destroyer.y, "destroyer", fleetA.destroyer, 1, shipScale);
     if (fleetA?.dreadnought > 0) this._drawWarshipModel(ctx, shipSlots.dreadnought.x, shipSlots.dreadnought.y, "dreadnought", fleetA.dreadnought, 1, shipScale);
     if (fleetA?.gunboat > 0) this._drawWarshipModel(ctx, shipSlots.gunboat.x, shipSlots.gunboat.y, "gunboat", fleetA.gunboat, 1, shipScale);
+    ctx.restore();
 
     const hpRatioA = state?.a ? state.a.hp / Math.max(1, state.a.maxHp) : 1;
     const hpRatioB = state?.b ? state.b.hp / Math.max(1, state.b.maxHp) : 1;
@@ -3570,9 +3715,10 @@ export class WorldRenderer {
     if (birdsOk) {
       ctx.strokeStyle = this.theme === "sunset" || (lk && lk.twilight > 0.45) ? "rgba(60, 24, 42, 0.65)" : "rgba(255, 255, 255, 0.85)";
       ctx.lineWidth = 1.6;
+      const skyBand = this._horizonY || h * 0.25;
       for (const b of this.birds) {
         const bx = w * 0.5 + Math.cos(b.angle) * w * b.radius;
-        const by = h * (0.28 + b.yOff) + Math.sin(b.angle * 2) * 14;
+        const by = clamp(skyBand * (0.58 + b.yOff * 1.8) + Math.sin(b.angle * 2) * 8, 12, skyBand - 12);
         const wing = Math.sin(b.flap) * 4.5;
         ctx.beginPath();
         ctx.moveTo(bx - 7, by + wing);
@@ -3701,7 +3847,7 @@ export function celestialPosition(look, w, h, horizonY) {
     const f = clamp(dayFrac, -0.04, 1.04);
     return {
       x: w * (0.08 + f * 0.84),
-      y: horizonY + 10 - Math.sin(f * Math.PI) * (horizonY - h * 0.1 + 10),
+      y: horizonY + 8 - Math.sin(f * Math.PI) * (horizonY * 0.76 + 8),
       moon: false,
       alpha: 1,
     };
@@ -3711,7 +3857,7 @@ export function celestialPosition(look, w, h, horizonY) {
   nf = clamp(nf, 0, 1);
   return {
     x: w * (0.08 + nf * 0.84),
-    y: horizonY + 10 - Math.sin(nf * Math.PI) * (horizonY - h * 0.1 + 10),
+    y: horizonY + 8 - Math.sin(nf * Math.PI) * (horizonY * 0.76 + 8),
     moon: true,
     alpha: 1,
   };
