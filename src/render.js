@@ -208,6 +208,10 @@ export class WorldRenderer {
     this.buildAnims = {};
     this.cannonLevel = 0;
     this.harborLevel = 0;
+    this.fleetLevels = { gunboat: 0, destroyer: 0, dreadnought: 0 };
+    this.fleetShips = [];
+    this.stormFlash = 0;
+    this.stormFlashTimer = 2.6;
     this.raiderTimer = 9;
     this.cannonCooldown = 0;
     this.onRaiderAlert = null;
@@ -256,6 +260,15 @@ export class WorldRenderer {
         drift: i * 0.5,
       });
     }
+    this.rainDrops = [];
+    for (let i = 0; i < 85; i++) {
+      this.rainDrops.push({
+        x: ((i * 41.3) % 100) / 100,
+        y: ((i * 67.9) % 100) / 100,
+        len: 14 + (i % 4) * 6,
+        speed: 0.95 + (i % 5) * 0.18,
+      });
+    }
   }
 
   setTheme(theme) {
@@ -281,6 +294,46 @@ export class WorldRenderer {
   setDefenseLevels(cannonLv, harborLv) {
     this.cannonLevel = Math.max(0, Number(cannonLv) || 0);
     this.harborLevel = Math.max(0, Number(harborLv) || 0);
+  }
+
+  setFleetLevels(fleet) {
+    const f = fleet || {};
+    this.fleetLevels = {
+      gunboat: Math.max(0, Math.min(5, Number(f.gunboat) || 0)),
+      destroyer: Math.max(0, Math.min(5, Number(f.destroyer) || 0)),
+      dreadnought: Math.max(0, Math.min(5, Number(f.dreadnought) || 0)),
+    };
+    const existing = new Map(this.fleetShips.map((s) => [s.type, s]));
+    const specs = [
+      { type: "gunboat", radius: 4.5, speed: 0.36, angle: 0.6 },
+      { type: "destroyer", radius: 5.4, speed: -0.22, angle: 2.8 },
+      { type: "dreadnought", radius: 6.25, speed: 0.15, angle: 4.9 },
+    ];
+    this.fleetShips = [];
+    for (const sp of specs) {
+      const lv = this.fleetLevels[sp.type];
+      if (lv > 0) {
+        const prev = existing.get(sp.type);
+        this.fleetShips.push({
+          type: sp.type,
+          level: lv,
+          radius: sp.radius,
+          speed: sp.speed,
+          angle: prev ? prev.angle : sp.angle,
+          fireCooldown: prev ? prev.fireCooldown : 0.4,
+          screenX: prev ? prev.screenX : this._lastOrigin.x,
+          screenY: prev ? prev.screenY : this._lastOrigin.y,
+        });
+      }
+    }
+  }
+
+  triggerShipBuildEffect(shipType, label = "LAUNCHED!") {
+    this.shake = Math.max(this.shake, 5.5);
+    const s = this.fleetShips.find((x) => x.type === shipType);
+    const px = s?.screenX || this._lastOrigin.x + 80;
+    const py = s?.screenY || this._lastOrigin.y + 40;
+    this.spawnHarvestBurst(px, py - 14, label, shipType === "dreadnought" ? "#c084fc" : shipType === "destroyer" ? "#ffd85e" : "#56f0ff");
   }
 
   triggerBuildEffect(builtId, label = "BUILT!") {
@@ -441,13 +494,43 @@ export class WorldRenderer {
       return;
     }
     if (event.kind === "phase2") {
-      this.fx.push({ kind: "phase2", side: "B", age: 0, dur: 1.4, label: event.phaseName || "PHASE 2 ENRAGE!" });
-      this.shake = Math.max(this.shake, 12);
+      this.fx.push({ kind: "phase2", side: "B", age: 0, dur: 1.85, label: event.phaseName || "PHASE 2 ENRAGE!" });
+      this.shake = Math.max(this.shake, 14);
+      this.stormFlash = 1;
+      return;
+    }
+    if (event.kind === "repair") {
+      this.fx.push({ kind: "repair", side: event.side || "A", age: 0, dur: 1.0, heal: event.heal });
+      return;
+    }
+    if (event.kind === "fleet_volley") {
+      this.fx.push({
+        kind: "fleet_volley",
+        from: event.from || "A",
+        to: event.to || "B",
+        shipClass: event.shipClass || "gunboat",
+        ships: event.ships || ["gunboat"],
+        age: 0,
+        dur: 0.78,
+        dmg: event.dmg,
+        crit: event.crit,
+        shielded: event.shielded,
+      });
+      this.shake = Math.max(this.shake, event.shipClass === "dreadnought" ? 9 : 5.5);
       return;
     }
     if (event.kind === "perfect_block") {
-      this.fx.push({ kind: "perfect_block", from: event.from, to: event.to, age: 0, dur: 1.25, dmg: event.dmg });
-      this.shake = Math.max(this.shake, 8);
+      this.fx.push({
+        kind: "perfect_block",
+        from: event.from,
+        to: event.to,
+        age: 0,
+        dur: 1.35,
+        dmg: event.dmg,
+        perfectEnergy: event.perfectEnergy || 25,
+        perfectHeal: event.perfectHeal || 0,
+      });
+      this.shake = Math.max(this.shake, 9);
       return;
     }
     if (event.kind === "orbital") {
@@ -621,6 +704,44 @@ export class WorldRenderer {
           this.cannonCooldown = Math.max(0.65, 1.85 - this.cannonLevel * 0.22);
           this._damageRaider(target, 16 + this.cannonLevel * 10, false);
         }
+      }
+      // Patrolling 3D Naval Fleet warships orbit island & engage raiders automatically!
+      for (const ship of this.fleetShips) {
+        ship.angle += ship.speed * safeDt;
+        if (ship.fireCooldown > 0) ship.fireCooldown -= safeDt;
+        if (this.raiders.length > 0 && ship.fireCooldown <= 0) {
+          const target = this.raiders[0];
+          if (target && target.dist < 8.4) {
+            const cd = ship.type === "gunboat" ? 1.15 : ship.type === "destroyer" ? 1.55 : 2.05;
+            const dmg = ship.type === "gunboat" ? 14 + ship.level * 5 : ship.type === "destroyer" ? 24 + ship.level * 9 : 40 + ship.level * 14;
+            const shotCol = ship.type === "dreadnought" ? "#c084fc" : ship.type === "destroyer" ? "#ffd85e" : "#56f0ff";
+            ship.fireCooldown = Math.max(0.55, cd - ship.level * 0.09);
+            this.homeShots.push({
+              sx: ship.screenX || this._lastOrigin.x,
+              sy: (ship.screenY || this._lastOrigin.y) - 8,
+              ex: target.screenX,
+              ey: target.screenY - 6,
+              age: 0,
+              dur: ship.type === "dreadnought" ? 0.36 : 0.26,
+              color: shotCol,
+              enemy: false,
+            });
+            this._damageRaider(target, dmg, false);
+          }
+        }
+      }
+    } else if (this.mode === "battle" && this.battle?.state?.bossPhase === 2) {
+      for (const r of this.rainDrops) {
+        r.y += r.speed * safeDt;
+        r.x -= r.speed * 0.22 * safeDt;
+        if (r.y > 1.08) { r.y = -0.08; r.x = (r.x + 1.37) % 1; }
+        if (r.x < -0.05) r.x += 1.1;
+      }
+      if (this.stormFlash > 0) this.stormFlash = Math.max(0, this.stormFlash - safeDt * 2.8);
+      this.stormFlashTimer -= safeDt;
+      if (this.stormFlashTimer <= 0) {
+        this.stormFlash = 0.65;
+        this.stormFlashTimer = 2.4 + Math.random() * 2.8;
       }
     }
     for (let i = this.homeShots.length - 1; i >= 0; i--) {
@@ -904,8 +1025,9 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Back boats (behind island)
+    // Back boats & patrolling warships (behind island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, false);
+    this._drawFleetShips(ctx, island.size, originX, originY, tw, th, false);
 
     // Draw full island (terrain, piers, bridges, trees, buildings)
     this._drawIslandBody(ctx, island, this.metrics, originX, originY, tw, th, pal, {
@@ -915,8 +1037,9 @@ export class WorldRenderer {
       hoverId: this.hoverId,
     });
 
-    // Front boats (in front of island)
+    // Front boats & patrolling warships (in front of island)
     this._drawBoats(ctx, island.size, originX, originY, tw, th, pal, true);
+    this._drawFleetShips(ctx, island.size, originX, originY, tw, th, true);
     if (opts.interactive) {
       this._drawRaiders(ctx, island.size, originX, originY, tw, th);
       this._drawHomeShots(ctx);
@@ -2108,14 +2231,305 @@ export class WorldRenderer {
     }
   }
 
+  _drawWarshipModel(ctx, x, y, shipType, level, dir = 1, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir * scale, scale);
+    const bob = Math.sin(this.time * 3.4 + (shipType === "destroyer" ? 1.5 : shipType === "dreadnought" ? 3 : 0)) * 1.8;
+    ctx.translate(0, bob);
+
+    // Animated ocean V-wake behind stern
+    const wakePulse = 0.72 + 0.28 * Math.sin(this.time * 6);
+    ctx.strokeStyle = shipType === "dreadnought"
+      ? "rgba(182, 148, 255," + (0.48 * wakePulse).toFixed(2) + ")"
+      : "rgba(195, 244, 255," + (0.5 * wakePulse).toFixed(2) + ")";
+    ctx.lineWidth = shipType === "dreadnought" ? 2.6 : 1.8;
+    const wLen = shipType === "dreadnought" ? 34 : shipType === "destroyer" ? 26 : 18;
+    ctx.beginPath();
+    ctx.moveTo(-wLen * 0.45, 2);
+    ctx.lineTo(-wLen * 1.25, -5);
+    ctx.moveTo(-wLen * 0.45, 4);
+    ctx.lineTo(-wLen * 1.25, 11);
+    ctx.stroke();
+
+    if (shipType === "gunboat") {
+      // Corsair Gunboat: sleek angular patrol craft with cyan racing stripe & radar mast
+      ctx.fillStyle = "rgba(8, 22, 42, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 17, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#1a3b5c";
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(15, 0);
+      ctx.lineTo(20, -4);
+      ctx.lineTo(10, -7);
+      ctx.lineTo(-13, -5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#39d5ff";
+      ctx.fillRect(-10, -3.5, 24, 2);
+
+      // Cabin + bow turret
+      ctx.fillStyle = "#d9ecff";
+      ctx.fillRect(-6, -11, 10, 6);
+      ctx.fillStyle = "#0e2238";
+      ctx.fillRect(-1, -10, 4, 2.5);
+      // Forward rapid cannon
+      ctx.strokeStyle = "#9ef5ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(8, -6);
+      ctx.lineTo(17, -9);
+      ctx.stroke();
+      // Fluttering teal pennant
+      const flutter = Math.sin(this.time * 9) * 2;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-4, -11);
+      ctx.lineTo(-4, -20);
+      ctx.stroke();
+      ctx.fillStyle = "#22e3c8";
+      ctx.beginPath();
+      ctx.moveTo(-4, -20);
+      ctx.lineTo(-12, -17.5 + flutter);
+      ctx.lineTo(-4, -15);
+      ctx.closePath();
+      ctx.fill();
+    } else if (shipType === "destroyer") {
+      // Solana Destroyer: armored twin-turret warship with golden trim & war flag
+      ctx.fillStyle = "rgba(8, 22, 42, 0.38)";
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 25, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#273549";
+      ctx.beginPath();
+      ctx.moveTo(-22, 1);
+      ctx.lineTo(22, 1);
+      ctx.lineTo(29, -5);
+      ctx.lineTo(16, -9);
+      ctx.lineTo(-20, -8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gold armor belt
+      ctx.fillStyle = "#f5c542";
+      ctx.fillRect(-18, -4.5, 38, 2.2);
+
+      // Command bridge
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(-9, -17, 14, 9);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(-6, -22, 8, 5);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-3, -20, 4, 2);
+
+      // Twin turrets (fore & aft)
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(8, -11, 7, 4);
+      ctx.fillRect(-17, -10, 6, 4);
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(15, -9.5);
+      ctx.lineTo(25, -13);
+      ctx.moveTo(14, -8);
+      ctx.lineTo(24, -10.5);
+      ctx.stroke();
+
+      // War flag
+      const flutter = Math.sin(this.time * 8 + 1) * 2.2;
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-4, -22);
+      ctx.lineTo(-4, -32);
+      ctx.stroke();
+      ctx.fillStyle = "#ff5c77";
+      ctx.beginPath();
+      ctx.moveTo(-4, -32);
+      ctx.lineTo(-15, -29 + flutter);
+      ctx.lineTo(-4, -26);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Titan Dreadnought: flagship capital ship with glowing plasma core & energy trim
+      ctx.fillStyle = "rgba(18, 8, 42, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(0, 9, 34, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Heavy obsidian-violet hull
+      ctx.fillStyle = "#1d1b38";
+      ctx.beginPath();
+      ctx.moveTo(-30, 2);
+      ctx.lineTo(28, 2);
+      ctx.lineTo(38, -6);
+      ctx.lineTo(22, -13);
+      ctx.lineTo(-27, -11);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing Solana plasma rails
+      const glow = 0.72 + 0.28 * Math.sin(this.time * 6.5);
+      ctx.fillStyle = "rgba(168, 85, 247," + glow.toFixed(2) + ")";
+      ctx.fillRect(-25, -5.5, 52, 2.5);
+      ctx.fillStyle = "#22f0d8";
+      ctx.fillRect(-20, -2.5, 44, 1.6);
+
+      // Layered capital superstructure
+      ctx.fillStyle = "#312e59";
+      ctx.fillRect(-15, -22, 24, 11);
+      ctx.fillStyle = "#4c3f82";
+      ctx.fillRect(-9, -30, 13, 8);
+
+      // Glowing plasma core reactor
+      const cg = ctx.createRadialGradient(14, -12, 1, 14, -12, 10);
+      cg.addColorStop(0, "#ffffff");
+      cg.addColorStop(0.45, "#c084fc");
+      cg.addColorStop(1, "rgba(168, 85, 247, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(14, -12, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Forward plasma lance cannon
+      ctx.strokeStyle = "#e9d5ff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(14, -12);
+      ctx.lineTo(35, -15);
+      ctx.stroke();
+
+      // Admiral pennant
+      const flutter = Math.sin(this.time * 7.5 + 2) * 2.5;
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-4, -30);
+      ctx.lineTo(-4, -42);
+      ctx.stroke();
+      ctx.fillStyle = "#a855f7";
+      ctx.beginPath();
+      ctx.moveTo(-4, -42);
+      ctx.lineTo(-18, -38.5 + flutter);
+      ctx.lineTo(-4, -35);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Level star pips above high-level ships
+    if (level >= 2) {
+      ctx.scale(dir, 1); // keep text unflipped
+      const ly = shipType === "dreadnought" ? -47 : shipType === "destroyer" ? -37 : -25;
+      ctx.fillStyle = "rgba(8, 16, 34, 0.84)";
+      ctx.beginPath();
+      ctx.roundRect(-13, ly - 9, 26, 12, 4);
+      ctx.fill();
+      ctx.font = "800 9px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffe566";
+      ctx.fillText("Lv" + level, 0, ly);
+    }
+    ctx.restore();
+  }
+
+  _drawFleetShips(ctx, size, originX, originY, tw, th, frontLayer) {
+    if (!this.fleetShips.length) return;
+    const scale = clamp(tw / 54, 0.65, 1.15);
+    for (const ship of this.fleetShips) {
+      const gx = size * 0.5 + Math.cos(ship.angle) * ship.radius;
+      const gy = size * 0.5 + Math.sin(ship.angle) * ship.radius;
+      const p = this._project(gx, gy, size, originX, originY, tw, th);
+      const isFront = p.y >= originY + th * 0.1;
+      if (isFront !== frontLayer) continue;
+      ship.screenX = p.x;
+      ship.screenY = p.y;
+      const nextP = this._project(
+        size * 0.5 + Math.cos(ship.angle + ship.speed * 0.15) * ship.radius,
+        size * 0.5 + Math.sin(ship.angle + ship.speed * 0.15) * ship.radius,
+        size,
+        originX,
+        originY,
+        tw,
+        th
+      );
+      const dir = nextP.x >= p.x ? 1 : -1;
+      this._drawWarshipModel(ctx, p.x, p.y, ship.type, ship.level, dir, scale);
+    }
+  }
+
+  _drawMuzzleFlash(ctx, x, y, r, color = "#fff2a6") {
+    ctx.save();
+    ctx.translate(x, y);
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, r);
+    g.addColorStop(0, "rgba(255,255,255,0.96)");
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, "rgba(255,140,40,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + 0.35;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3);
+      ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawWaterSplash(ctx, x, y, progress, tw, color = "rgba(186, 245, 255,") {
+    ctx.save();
+    const alpha = Math.max(0, 1 - progress);
+    ctx.strokeStyle = color + (alpha * 0.85).toFixed(2) + ")";
+    ctx.lineWidth = 2.5 * alpha + 0.6;
+    ctx.beginPath();
+    ctx.ellipse(x, y, tw * (0.45 + progress * 1.6), tw * 0.45 * (0.45 + progress * 1.6), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(232, 252, 255," + (alpha * 0.9).toFixed(2) + ")";
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2 + 0.4;
+      const dist = progress * tw * 0.9;
+      const lift = Math.sin(progress * Math.PI) * 18;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist * 0.42 - lift, 2.3 * alpha + 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _drawBattleScene(ctx, w, h, pal) {
     const { cityA, cityB, state } = this.battle;
     const scale = Math.min(w / 920, h / 500);
     const tw = 42 * scale;
     const th = 21 * scale;
-    const ax = w * 0.28;
-    const bx = w * 0.72;
+    const ax = w * 0.27;
+    const bx = w * 0.73;
     const cy = h * 0.64;
+
+    // Dramatic Boss Phase 2 Storm Front: darkened stormy sky + distant lightning flashes
+    if (state?.bossPhase === 2) {
+      ctx.save();
+      const sg = ctx.createLinearGradient(0, 0, 0, h);
+      sg.addColorStop(0, "rgba(18, 6, 36, 0.58)");
+      sg.addColorStop(0.45, "rgba(54, 10, 48, 0.34)");
+      sg.addColorStop(1, "rgba(8, 10, 26, 0.26)");
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, w, h);
+      if (this.stormFlash > 0.05) {
+        ctx.fillStyle = "rgba(220, 200, 255," + (this.stormFlash * 0.28).toFixed(2) + ")";
+        ctx.fillRect(0, 0, w, h * 0.52);
+      }
+      ctx.restore();
+    }
 
     this._drawIslandBody(ctx, cityA.island, cityA.metrics, ax, cy, tw, th, pal, {
       interactive: false,
@@ -2126,16 +2540,56 @@ export class WorldRenderer {
       revealAge: 10,
     });
 
+    // Player's built 3D Naval Fleet warships sailing in combat formation beside Island A!
+    const fleetA = state?.a?.fleet || this.fleetLevels;
+    const shipSlots = {
+      gunboat: { x: ax + tw * 3.15, y: cy + th * 2.15 },
+      destroyer: { x: ax + tw * 2.6, y: cy - th * 1.95 },
+      dreadnought: { x: ax + tw * 3.65, y: cy + th * 0.15 },
+    };
+    const shipScale = clamp(scale * 0.96, 0.62, 1.05);
+    if (fleetA?.destroyer > 0) this._drawWarshipModel(ctx, shipSlots.destroyer.x, shipSlots.destroyer.y, "destroyer", fleetA.destroyer, 1, shipScale);
+    if (fleetA?.dreadnought > 0) this._drawWarshipModel(ctx, shipSlots.dreadnought.x, shipSlots.dreadnought.y, "dreadnought", fleetA.dreadnought, 1, shipScale);
+    if (fleetA?.gunboat > 0) this._drawWarshipModel(ctx, shipSlots.gunboat.x, shipSlots.gunboat.y, "gunboat", fleetA.gunboat, 1, shipScale);
+
     if (state?.a && state.a.hp > 0 && state.a.hp / state.a.maxHp < 0.4) this._drawDamageSmoke(ctx, ax, cy - tw * 0.8, tw);
     if (state?.b && state.b.hp > 0 && state.b.hp / state.b.maxHp < 0.4) this._drawDamageSmoke(ctx, bx, cy - tw * 0.8, tw);
+
+    // Boss Phase 2 pulsing crimson/violet power aura + rising embers
     if (state?.bossPhase === 2) {
       const pulse = 0.65 + 0.35 * Math.sin(this.time * 7);
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 68, 136," + (0.75 * pulse).toFixed(2) + ")";
+      const auraG = ctx.createRadialGradient(bx, cy - tw * 0.3, tw * 1.1, bx, cy - tw * 0.3, tw * 5.2);
+      auraG.addColorStop(0, "rgba(255, 52, 128," + (0.24 * pulse).toFixed(2) + ")");
+      auraG.addColorStop(0.55, "rgba(168, 55, 255," + (0.18 * pulse).toFixed(2) + ")");
+      auraG.addColorStop(1, "rgba(168, 55, 255, 0)");
+      ctx.fillStyle = auraG;
+      ctx.beginPath();
+      ctx.ellipse(bx, cy - tw * 0.2, tw * 5.2, th * 5.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 68, 136," + (0.85 * pulse).toFixed(2) + ")";
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.ellipse(bx, cy, tw * 4.3, th * 4.7, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.strokeStyle = "rgba(192, 108, 255," + (0.65 * (1.2 - pulse)).toFixed(2) + ")";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(bx, cy, tw * 4.9, th * 5.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rising crimson/violet plasma embers
+      for (let e = 0; e < 8; e++) {
+        const age = (this.time * 0.9 + e * 0.125) % 1;
+        const ex = bx + Math.sin(this.time * 2.4 + e * 1.9) * tw * 2.3;
+        const ey = cy + th * 1.4 - age * tw * 3.6;
+        ctx.fillStyle = e % 2 === 0 ? "rgba(255, 92, 152," + (1 - age).toFixed(2) + ")" : "rgba(196, 132, 255," + (1 - age).toFixed(2) + ")";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.8 * (1 - age) + 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
     if (state?.enemyTelegraph) {
@@ -2171,15 +2625,77 @@ export class WorldRenderer {
 
       if (fx.kind === "phase2") {
         ctx.save();
-        ctx.font = "900 22px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.lineWidth = 4.5;
-        ctx.strokeStyle = "rgba(10, 6, 20, 0.9)";
-        const label = "⚡ PHASE 2: " + fx.label;
-        ctx.strokeText(label, bx, cy - tw * 2.8 - t * 24);
-        ctx.fillStyle = "#ff5c93";
-        ctx.fillText(label, bx, cy - tw * 2.8 - t * 24);
+        ctx.strokeStyle = "rgba(255, 82, 152," + (1 - t).toFixed(2) + ")";
+        ctx.lineWidth = 5 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.ellipse(bx, cy, tw * (2.2 + t * 6.5), th * (2.4 + t * 6.5), 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
+      } else if (fx.kind === "repair") {
+        const cx = fx.side === "A" ? ax : bx;
+        ctx.save();
+        ctx.strokeStyle = "rgba(88, 240, 195," + (1 - t).toFixed(2) + ")";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - tw * 0.2, tw * (2.6 + t * 1.2), th * (2.8 + t * 1.2), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = "800 16px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "rgba(6, 18, 24, 0.9)";
+        const lbl = "🔧 +" + fx.heal + " HP";
+        ctx.strokeText(lbl, cx, cy - tw * 2.2 - t * 28);
+        ctx.fillStyle = "#6ef7c8";
+        ctx.fillText(lbl, cx, cy - tw * 2.2 - t * 28);
+        ctx.restore();
+      } else if (fx.kind === "fleet_volley") {
+        const originSlot = shipSlots[fx.shipClass] || shipSlots.gunboat;
+        const fsx = originSlot.x + 18;
+        const fsy = originSlot.y - 10;
+        if (t < 0.22) {
+          this._drawMuzzleFlash(ctx, fsx, fsy, fx.shipClass === "dreadnought" ? 20 : 13, fx.shipClass === "dreadnought" ? "#d8b4fe" : fx.shipClass === "destroyer" ? "#fde047" : "#67e8f9");
+        }
+        if (fx.shipClass === "dreadnought") {
+          // Massive glowing plasma beam from Titan Dreadnought!
+          if (t < 0.68) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(192, 132, 252, 0.9)";
+            ctx.shadowColor = "#a855f7";
+            ctx.shadowBlur = 16;
+            ctx.lineWidth = 7 * (1 - t * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(fsx, fsy);
+            ctx.lineTo(ex, cy - tw * 0.5);
+            ctx.stroke();
+            ctx.strokeStyle = "#f5f3ff";
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            const ep = (t - 0.68) / 0.32;
+            this._drawWaterSplash(ctx, ex - tw * 0.9, cy + th * 1.1, ep, tw, "rgba(216, 180, 254,");
+            this._drawDamageNumber(ctx, ex, cy - tw * 2.0 - ep * 32, fx.dmg, fx.crit, fx.shielded, "#d8b4fe");
+          }
+        } else {
+          // Gunboat rapid cyan tracers or Destroyer twin golden broadsides
+          const shots = fx.shipClass === "destroyer" ? 2 : 3;
+          if (t < 0.66) {
+            const p = t / 0.66;
+            for (let k = 0; k < shots; k++) {
+              const sp = clamp(p - k * 0.08, 0, 1);
+              const px = fsx + (ex - fsx) * sp;
+              const py = fsy + (cy - tw * 0.4 - fsy) * sp - Math.sin(sp * Math.PI) * (fx.shipClass === "destroyer" ? h * 0.16 : h * 0.09);
+              ctx.fillStyle = fx.shipClass === "destroyer" ? "#fde047" : "#56f0ff";
+              ctx.beginPath();
+              ctx.arc(px, py, fx.shipClass === "destroyer" ? 4.8 : 3.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            const ep = (t - 0.66) / 0.34;
+            this._drawWaterSplash(ctx, ex - tw * 0.7, cy + th * 1.2, ep, tw);
+            this._drawDamageNumber(ctx, ex, cy - tw * 1.9 - ep * 30, fx.dmg, fx.crit, fx.shielded, fx.shipClass === "destroyer" ? "#ffe066" : "#67e8f9");
+          }
+        }
       } else if (fx.kind === "perfect_block") {
         this._drawShieldDome(ctx, ax, cy - tw * 0.35, tw * (4.1 + t * 1.4), th * (4.6 + t * 1.4), 1 - t * 0.8, true);
         ctx.save();
@@ -2187,7 +2703,7 @@ export class WorldRenderer {
         ctx.textAlign = "center";
         ctx.lineWidth = 4.5;
         ctx.strokeStyle = "rgba(10, 14, 28, 0.92)";
-        const lbl = "★ PERFECT BLOCK! +25 ⚡";
+        const lbl = "★ PERFECT BLOCK! +" + (fx.perfectEnergy || 25) + "⚡" + (fx.perfectHeal ? " +" + fx.perfectHeal + " HP" : "");
         ctx.strokeText(lbl, ax, cy - tw * 2.6 - t * 34);
         ctx.fillStyle = "#ffe566";
         ctx.fillText(lbl, ax, cy - tw * 2.6 - t * 34);
@@ -2247,6 +2763,9 @@ export class WorldRenderer {
         this._drawDamageNumber(ctx, ex, cy - tw * 1.8 - t * 36, fx.dmg, fx.crit, fx.shielded, "#70f5ff");
       } else if (fx.kind === "salvo" || fx.kind === "volley") {
         const arcH = fx.kind === "salvo" ? h * 0.34 : h * 0.24;
+        if (t < 0.18) {
+          this._drawMuzzleFlash(ctx, sx + (fx.from === "A" ? tw * 1.1 : -tw * 1.1), cy - tw * 0.95, fx.kind === "salvo" ? 20 : 12);
+        }
         if (t < 0.68) {
           const p = t / 0.68;
           const px = sx + (ex - sx) * p;
@@ -2276,6 +2795,7 @@ export class WorldRenderer {
           ctx.beginPath();
           ctx.arc(ex, cy - tw * 0.4, Math.max(4, expR), 0, Math.PI * 2);
           ctx.fill();
+          this._drawWaterSplash(ctx, ex + (fx.to === "B" ? -tw * 0.85 : tw * 0.85), cy + th * 1.35, ep, tw);
           this._drawDamageNumber(ctx, ex, cy - tw * 1.6 - ep * 32, fx.dmg, fx.crit, fx.shielded, fx.crit ? "#ffe159" : "#ff8a65");
         }
       } else if (fx.kind === "firework") {
@@ -2292,6 +2812,22 @@ export class WorldRenderer {
         }
         ctx.globalAlpha = 1;
       }
+    }
+
+    // Slanted storm rain streaks in Boss Phase 2
+    if (state?.bossPhase === 2) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(195, 225, 255, 0.32)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (const r of this.rainDrops) {
+        const rx = r.x * w;
+        const ry = r.y * h;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - r.len * 0.28, ry + r.len);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

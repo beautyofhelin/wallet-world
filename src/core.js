@@ -286,11 +286,13 @@ export function totalBuildingLevels(buildings) {
   return BUILDING_ORDER.reduce((sum, id) => sum + b[id], 0);
 }
 
-export function passiveGoldPerSec(buildings, xp = 0) {
+export function passiveGoldPerSec(buildings, xp = 0, skills = null) {
   const b = normalizeBuildings(buildings);
+  const s = normalizeSkills(skills);
   const rank = commanderRankFor(xp);
   const base = b.harbor * 3.5 + b.vault * 1.8;
-  return Math.round(base * (1 + rank.goldBonus) * 10) / 10;
+  const tradeMult = s.golden_routes ? 1.25 : 1;
+  return Math.round(base * (1 + rank.goldBonus) * tradeMult * 10) / 10;
 }
 
 export function harborCapacity(buildings) {
@@ -298,10 +300,11 @@ export function harborCapacity(buildings) {
   return 120 + b.harbor * 140 + b.vault * 180;
 }
 
-export function lootMultiplier(buildings, xp = 0) {
+export function lootMultiplier(buildings, xp = 0, skills = null) {
   const b = normalizeBuildings(buildings);
+  const s = normalizeSkills(skills);
   const rank = commanderRankFor(xp);
-  return 1 + b.vault * 0.16 + rank.lootBonus;
+  return (1 + b.vault * 0.16 + rank.lootBonus) * (s.golden_routes ? 1.25 : 1);
 }
 
 export function shipTierForRoll(roll, buildings) {
@@ -314,6 +317,206 @@ export function shipTierForRoll(roll, buildings) {
     return { tier: "gold", name: "Golden Merchant", gold: 65, xp: 20 };
   }
   return { tier: "bronze", name: "Bronze Supply Ship", gold: 25, xp: 10 };
+}
+
+// ---------- 3D Naval Fleet & Shipyard (3 Warship Classes, Lv 0 -> Lv 5) ----------
+export const SHIP_ORDER = ["gunboat", "destroyer", "dreadnought"];
+
+export const SHIP_DEFS = {
+  gunboat: {
+    id: "gunboat",
+    name: "Corsair Gunboat",
+    icon: "🚤",
+    minRank: 1,
+    maxLevel: 5,
+    costs: [70, 150, 275, 440, 680],
+    role: "Fast Patrol & Raider Hunter",
+    shortEffect: "+16 ATK · +35 HP · Rapid patrol tracers",
+    effectAt(lv) {
+      return "+" + lv * 16 + " ATK · +" + lv * 35 + " HP · +" + lv * 4 + " SPD · Rapid tracer volleys";
+    },
+  },
+  destroyer: {
+    id: "destroyer",
+    name: "Solana Destroyer",
+    icon: "🚢",
+    minRank: 2,
+    maxLevel: 5,
+    costs: [140, 260, 430, 660, 960],
+    role: "Armored Twin-Turret Warship",
+    shortEffect: "+30 ATK · +110 HP · +14 DEF · Twin broadside",
+    effectAt(lv) {
+      return "+" + lv * 30 + " ATK · +" + lv * 110 + " HP · +" + lv * 14 + " DEF · Twin broadsides";
+    },
+  },
+  dreadnought: {
+    id: "dreadnought",
+    name: "Titan Dreadnought",
+    icon: "🛳️",
+    minRank: 3,
+    maxLevel: 5,
+    costs: [260, 440, 690, 1020, 1480],
+    role: "Flagship Capital Ship · Plasma Beam",
+    shortEffect: "+55 ATK · +210 HP · +22 DEF · Plasma beam barrage",
+    effectAt(lv) {
+      return "+" + lv * 55 + " ATK · +" + lv * 210 + " HP · +" + lv * 22 + " DEF · +" + lv * 3 + " ⚡/turn";
+    },
+  },
+};
+
+export function emptyFleet() {
+  return { gunboat: 0, destroyer: 0, dreadnought: 0 };
+}
+
+export function normalizeFleet(raw) {
+  const f = emptyFleet();
+  if (!raw || typeof raw !== "object") return f;
+  for (const id of SHIP_ORDER) {
+    f[id] = Math.max(0, Math.min(5, Math.floor(Number(raw[id]) || 0)));
+  }
+  return f;
+}
+
+export function shipCost(id, currentLevel) {
+  const def = SHIP_DEFS[id];
+  if (!def) return null;
+  const lv = Math.max(0, Math.floor(Number(currentLevel) || 0));
+  if (lv >= def.maxLevel) return null;
+  return def.costs[lv];
+}
+
+export function totalFleetLevels(fleet) {
+  const f = normalizeFleet(fleet);
+  return SHIP_ORDER.reduce((sum, id) => sum + f[id], 0);
+}
+
+// ---------- Commander Skill Tree (3 Branches × 3 Perks = 9 Tactical Upgrades) ----------
+export const SKILL_BRANCHES = [
+  { id: "offense", name: "Warlord", subtitle: "Offense & Critical Firepower", icon: "⚔️", color: "#ff7a6b" },
+  { id: "defense", name: "Fortress", subtitle: "Armor, Perfect Blocks & Repair", icon: "🛡️", color: "#58e0c5" },
+  { id: "economy", name: "Tycoon", subtitle: "Trade Gold, Bounties & XP", icon: "🪙", color: "#ffd85e" },
+];
+
+export const SKILL_DEFS = {
+  ap_shells: {
+    id: "ap_shells",
+    branch: "offense",
+    tier: 1,
+    name: "Armor-Piercing Shells",
+    icon: "💥",
+    desc: "+15% Salvo Cannon & Naval Fleet damage.",
+  },
+  crit_broadside: {
+    id: "crit_broadside",
+    branch: "offense",
+    tier: 2,
+    name: "Critical Broadside",
+    icon: "🎯",
+    desc: "+18% Critical Hit chance on all attacks.",
+  },
+  overcharged_orbital: {
+    id: "overcharged_orbital",
+    branch: "offense",
+    tier: 3,
+    name: "Overcharged Orbital",
+    icon: "⚡",
+    desc: "+30% Solana Storm & Solar Orbital Ultimate damage.",
+  },
+  reinforced_hulls: {
+    id: "reinforced_hulls",
+    branch: "defense",
+    tier: 1,
+    name: "Reinforced Hulls",
+    icon: "🧱",
+    desc: "+18% Maximum Island & Fleet HP.",
+  },
+  master_tactician: {
+    id: "master_tactician",
+    branch: "defense",
+    tier: 2,
+    name: "Master Tactician",
+    icon: "✨",
+    desc: "Wider Perfect Block window + Perfect Block grants +35⚡ and heals 8% HP.",
+  },
+  auto_repair: {
+    id: "auto_repair",
+    branch: "defense",
+    tier: 3,
+    name: "Auto-Repair Drones",
+    icon: "🔧",
+    desc: "Regenerate 4% Max HP every round in naval battles.",
+  },
+  golden_routes: {
+    id: "golden_routes",
+    branch: "economy",
+    tier: 1,
+    name: "Golden Trade Routes",
+    icon: "⚓",
+    desc: "+25% Passive Harbor & Supply Ship Gold.",
+  },
+  bounty_hunter: {
+    id: "bounty_hunter",
+    branch: "economy",
+    tier: 2,
+    name: "Bounty Hunter",
+    icon: "☠️",
+    desc: "+30% Raid Victory & Pirate Raider bounty Gold.",
+  },
+  fast_learner: {
+    id: "fast_learner",
+    branch: "economy",
+    tier: 3,
+    name: "Fast Learner",
+    icon: "📘",
+    desc: "+25% Commander XP gained from every action.",
+  },
+};
+
+export const SKILL_ORDER = Object.keys(SKILL_DEFS);
+
+export function emptySkills() {
+  const s = {};
+  for (const id of SKILL_ORDER) s[id] = false;
+  return s;
+}
+
+export function normalizeSkills(raw) {
+  const s = emptySkills();
+  if (!raw || typeof raw !== "object") return s;
+  for (const id of SKILL_ORDER) s[id] = !!raw[id];
+  return s;
+}
+
+export function totalCampaignStars(walletState) {
+  if (!walletState || !walletState.campaignStars) return 0;
+  return Object.values(walletState.campaignStars).reduce((sum, n) => sum + Math.max(0, Math.min(3, Number(n) || 0)), 0);
+}
+
+export function earnedSkillPoints(walletState) {
+  if (!walletState) return 0;
+  const rank = commanderRankFor(walletState.xp || 0);
+  const fromLevels = Math.max(0, rank.level - 1);
+  const fromStars = Math.floor(totalCampaignStars(walletState) / 3);
+  return fromLevels + fromStars;
+}
+
+export function spentSkillPoints(walletState) {
+  const s = normalizeSkills(walletState?.skills);
+  return SKILL_ORDER.reduce((sum, id) => sum + (s[id] ? 1 : 0), 0);
+}
+
+export function availableSkillPoints(walletState) {
+  return Math.max(0, earnedSkillPoints(walletState) - spentSkillPoints(walletState));
+}
+
+export function xpMultiplier(skills = null) {
+  const s = normalizeSkills(skills);
+  return s.fast_learner ? 1.25 : 1;
+}
+
+export function bountyMultiplier(buildings, xp = 0, skills = null) {
+  const s = normalizeSkills(skills);
+  return lootMultiplier(buildings, xp, s) * (s.bounty_hunter ? 1.3 : 1);
 }
 
 // ---------- Combat Stats & Whale Boss Scaling ----------
@@ -338,6 +541,8 @@ export function raidDifficultyFor(metrics) {
 
 export function combatStats(metrics, buildings = null, options = {}) {
   const b = buildings ? normalizeBuildings(buildings) : null;
+  const f = options.fleet ? normalizeFleet(options.fleet) : null;
+  const s = options.skills ? normalizeSkills(options.skills) : null;
   const xp = Number(options.xp) || 0;
   const rank = commanderRankFor(xp);
 
@@ -353,7 +558,11 @@ export function combatStats(metrics, buildings = null, options = {}) {
   let energyRegen = 18;
   let salvoMult = 1;
   let stormMult = 1;
+  let orbitalMult = 1;
+  let fleetMult = 1;
+  let critBonus = 0;
   let shieldBonus = 0;
+  let fleetPower = 0;
 
   if (b) {
     hp += b.bastion * 95 + b.vault * 50;
@@ -364,10 +573,35 @@ export function combatStats(metrics, buildings = null, options = {}) {
     salvoMult += b.cannon * 0.14;
     stormMult += b.spire * 0.18;
     shieldBonus += b.bastion * 0.04;
+  }
+
+  if (f) {
+    hp += f.gunboat * 35 + f.destroyer * 110 + f.dreadnought * 210;
+    atk += f.gunboat * 16 + f.destroyer * 30 + f.dreadnought * 55;
+    def += f.destroyer * 14 + f.dreadnought * 22;
+    spd += f.gunboat * 4 + f.destroyer * 2;
+    energyRegen += f.dreadnought * 3;
+    fleetPower = f.gunboat * 18 + f.destroyer * 42 + f.dreadnought * 85;
+  }
+
+  if (b || f) {
     const pMult = 1 + rank.powerBonus;
     hp = Math.round(hp * pMult);
     atk = Math.round(atk * pMult);
     def = Math.round(def * pMult);
+  }
+
+  if (s) {
+    if (s.reinforced_hulls) hp = Math.round(hp * 1.18);
+    if (s.ap_shells) {
+      salvoMult *= 1.15;
+      fleetMult *= 1.15;
+    }
+    if (s.crit_broadside) critBonus += 0.18;
+    if (s.overcharged_orbital) {
+      stormMult *= 1.3;
+      orbitalMult *= 1.3;
+    }
   }
 
   // Boss / Campaign / Whale Raid scaling for enemy side
@@ -385,7 +619,7 @@ export function combatStats(metrics, buildings = null, options = {}) {
     spd = Math.round(baseSpd * (diff.multiPhase ? 1.25 : 1.05));
   }
 
-  const power = Math.round(hp * 0.36 + atk * 4.2 + def * 2.6 + spd * 1.4);
+  const power = Math.round(hp * 0.36 + atk * 4.2 + def * 2.6 + spd * 1.4 + fleetPower);
   return {
     hp,
     atk,
@@ -395,9 +629,15 @@ export function combatStats(metrics, buildings = null, options = {}) {
     energyRegen,
     salvoMult,
     stormMult,
+    orbitalMult,
+    fleetMult,
+    critBonus,
     shieldBonus,
+    fleetPower,
     canOrbital: rank.level >= 3,
     buildings: b,
+    fleet: f,
+    skills: s,
     rankLevel: rank.level,
   };
 }
@@ -470,11 +710,11 @@ export const CAMPAIGN_STAGES = [
     difficulty: "Brutal · Stage 4",
     isBoss: true,
     recommendedPower: 820,
-    bossProfile: { hp: 1060, atk: 96, def: 64, spd: 40 },
+    bossProfile: { hp: 1380, atk: 96, def: 68, spd: 40 },
     telegraphEvery: 2,
     telegraphName: "LIQUIDITY TIDAL CANNON",
     phase2At: 0.5,
-    phase2Name: "WRAPPED SURGE",
+    phase2Name: "WRAPPED SOL SURGE!",
     rewardGold: 500,
     rewardXp: 225,
     firstClearBonus: 200,
@@ -489,11 +729,11 @@ export const CAMPAIGN_STAGES = [
     difficulty: "RAID BOSS · Stage 5",
     isBoss: true,
     recommendedPower: 1180,
-    bossProfile: { hp: 1580, atk: 134, def: 86, spd: 44 },
+    bossProfile: { hp: 2150, atk: 136, def: 92, spd: 44 },
     telegraphEvery: 2,
     telegraphName: "WHALE TSUNAMI BARRAGE",
-    phase2At: 0.55,
-    phase2Name: "WHALE TIDE ENRAGE",
+    phase2At: 0.5,
+    phase2Name: "TOLY'S OVERDRIVE!",
     rewardGold: 820,
     rewardXp: 340,
     firstClearBonus: 350,
@@ -508,11 +748,11 @@ export const CAMPAIGN_STAGES = [
     difficulty: "FINAL BOSS · Stage 6",
     isBoss: true,
     recommendedPower: 1580,
-    bossProfile: { hp: 2250, atk: 172, def: 110, spd: 52 },
+    bossProfile: { hp: 2850, atk: 174, def: 116, spd: 52 },
     telegraphEvery: 2,
     telegraphName: "AGGREGATOR ORBITAL BEAM",
-    phase2At: 0.55,
-    phase2Name: "PROTOCOL OVERCLOCK",
+    phase2At: 0.5,
+    phase2Name: "JUPITER HYPER-SWAP BARRAGE!",
     rewardGold: 1450,
     rewardXp: 520,
     firstClearBonus: 600,
@@ -935,6 +1175,8 @@ export function freshWalletState() {
     gold: 95,
     xp: 0,
     buildings: emptyBuildings(),
+    fleet: emptyFleet(),
+    skills: emptySkills(),
     campaignStars: {},
     harborBank: 0,
     raidersSunk: 0,
@@ -968,6 +1210,8 @@ export function getWalletState(progress, address) {
   }
   const ws = progress.wallets[key];
   ws.buildings = normalizeBuildings(ws.buildings);
+  ws.fleet = normalizeFleet(ws.fleet);
+  ws.skills = normalizeSkills(ws.skills);
   ws.gold = Math.max(0, Math.round(Number(ws.gold) || 0));
   ws.xp = Math.max(0, Math.round(Number(ws.xp) || 0));
   ws.harborBank = Math.max(0, Number(ws.harborBank) || 0);
@@ -1036,7 +1280,13 @@ export const ABILITY_DEFS = {
 };
 
 export function createBattleState(cityA, cityB, options = {}) {
-  const statsA = options.statsA || combatStats(cityA.metrics, options.buildingsA || null, { xp: options.xpA || 0 });
+  const fleetA = options.fleetA ? normalizeFleet(options.fleetA) : emptyFleet();
+  const skillsA = options.skillsA ? normalizeSkills(options.skillsA) : emptySkills();
+  const statsA = options.statsA || combatStats(cityA.metrics, options.buildingsA || null, {
+    xp: options.xpA || 0,
+    fleet: fleetA,
+    skills: skillsA,
+  });
   const statsB = options.statsB || combatStats(cityB.metrics, options.buildingsB || null, {
     bossProfile: options.bossProfile || null,
     scaleAsRaidBoss: !!options.scaleAsRaidBoss,
@@ -1076,6 +1326,8 @@ export function createBattleState(cityA, cityB, options = {}) {
       ult: 0,
       shieldTurns: 0,
       perfectShield: false,
+      fleet: fleetA,
+      skills: skillsA,
       successRate: cityA.metrics.successRate,
     },
     b: {
@@ -1090,6 +1342,8 @@ export function createBattleState(cityA, cityB, options = {}) {
       ult: 0,
       shieldTurns: 0,
       perfectShield: false,
+      fleet: emptyFleet(),
+      skills: emptySkills(),
       successRate: cityB.metrics.successRate,
     },
     log: [],
@@ -1098,33 +1352,47 @@ export function createBattleState(cityA, cityB, options = {}) {
 
 function resolveHit(state, attacker, defender, mult = 1, kind = "volley", extra = {}) {
   const roll = 0.9 + state.rng() * 0.22;
-  const crit = extra.forceCrit || state.rng() < 0.08 + attacker.successRate * 0.14;
+  const critChance = 0.08 + attacker.successRate * 0.14 + (attacker.stats.critBonus || 0);
+  const crit = extra.forceCrit || state.rng() < critChance;
   const raw = Math.max(8, attacker.stats.atk * mult - defender.stats.def * 0.34) * roll * (crit ? 1.48 : 1);
 
   let dmg = Math.max(6, Math.round(raw));
   let shielded = false;
   let perfectBlocked = false;
+  let perfectEnergy = 0;
+  let perfectHeal = 0;
 
   if (defender.shieldTurns > 0) {
     shielded = true;
     const baseBlock = 0.56 + (defender.stats.shieldBonus || 0);
-    if (defender.perfectShield && extra.isTelegraphed) {
+    const hasTactician = !!defender.skills?.master_tactician;
+    if ((defender.perfectShield || (hasTactician && extra.isTelegraphed)) && extra.isTelegraphed) {
       perfectBlocked = true;
       dmg = Math.max(4, Math.round(dmg * 0.18));
-      defender.energy = Math.min(defender.maxEnergy, defender.energy + 25);
-      defender.ult = Math.min(100, defender.ult + 28);
-      defender.perfectShield = false;
+      perfectEnergy = hasTactician ? 35 : 25;
+      defender.energy = Math.min(defender.maxEnergy, defender.energy + perfectEnergy);
+      defender.ult = Math.min(100, defender.ult + (hasTactician ? 32 : 28));
+      if (hasTactician) {
+        perfectHeal = Math.round(defender.maxHp * 0.08);
+        defender.hp = Math.min(defender.maxHp, defender.hp + perfectHeal);
+      }
+      if (!extra.keepPerfectShield) defender.perfectShield = false;
       state.perfectBlocks = (state.perfectBlocks || 0) + 1;
     } else {
       dmg = Math.max(5, Math.round(dmg * Math.max(0.2, 1 - baseBlock)));
     }
   }
 
-  defender.hp = Math.max(0, defender.hp - dmg);
+  let nextHp = Math.max(0, defender.hp - dmg);
+  if (state.phase2At > 0 && state.bossPhase === 1 && defender === state.b) {
+    const floorHp = Math.max(1, Math.floor(defender.maxHp * (state.phase2At - 0.03)));
+    if (nextHp < floorHp) nextHp = floorHp;
+  }
+  defender.hp = nextHp;
   attacker.ult = Math.min(100, attacker.ult + (kind === "orbital" ? 0 : crit ? 18 : 12));
   defender.ult = Math.min(100, defender.ult + 10);
 
-  return { dmg, crit, shielded, perfectBlocked };
+  return { dmg, crit, shielded, perfectBlocked, perfectEnergy, perfectHeal };
 }
 
 export function useBattleAbility(state, side, abilityId) {
@@ -1137,7 +1405,7 @@ export function useBattleAbility(state, side, abilityId) {
   if (abilityId === "orbital") {
     if (!actor.stats.canOrbital || actor.ult < 100) return null;
     actor.ult = 0;
-    const { dmg, crit, shielded } = resolveHit(state, actor, target, 3.05, "orbital", { forceCrit: true });
+    const { dmg, crit, shielded } = resolveHit(state, actor, target, 3.05 * (actor.stats.orbitalMult || 1), "orbital", { forceCrit: true });
     const ev = {
       round: state.round,
       kind: "orbital",
@@ -1179,8 +1447,9 @@ export function useBattleAbility(state, side, abilityId) {
   }
 
   if (abilityId === "aegis") {
-    actor.shieldTurns = 2;
-    const isPerfectWindow = side === "A" && state.enemyTelegraph;
+    const hasTactician = !!actor.skills?.master_tactician;
+    actor.shieldTurns = hasTactician ? 3 : 2;
+    const isPerfectWindow = side === "A" && (state.enemyTelegraph || hasTactician);
     if (isPerfectWindow) actor.perfectShield = true;
     const heal = Math.round(actor.maxHp * (0.09 + (actor.stats.shieldBonus || 0) * 0.4));
     actor.hp = Math.min(actor.maxHp, actor.hp + heal);
@@ -1254,6 +1523,25 @@ export function tickBattleExchange(state) {
   state.a.energy = Math.min(state.a.maxEnergy, state.a.energy + (state.a.stats.energyRegen || 18));
   state.b.energy = Math.min(state.b.maxEnergy, state.b.energy + (state.b.stats.energyRegen || 18));
 
+  // Skill: Auto-Repair Drones regenerates 4% Max HP every turn in battle
+  if (state.a.skills?.auto_repair && state.a.hp > 0 && state.a.hp < state.a.maxHp) {
+    const heal = Math.max(8, Math.round(state.a.maxHp * 0.04));
+    state.a.hp = Math.min(state.a.maxHp, state.a.hp + heal);
+    const repEv = {
+      round: state.round,
+      kind: "repair",
+      side: "A",
+      from: "A",
+      to: "A",
+      heal,
+      hpA: state.a.hp,
+      hpB: state.b.hp,
+      text: "🔧 Auto-Repair Drones restore +" + heal + " HP!",
+    };
+    state.log.push(repEv);
+    events.push(repEv);
+  }
+
   if (state.phase2At > 0 && state.bossPhase === 1 && state.b.hp > 0 && state.b.hp / state.b.maxHp <= state.phase2At) {
     state.bossPhase = 2;
     state.b.stats = { ...state.b.stats, atk: Math.round(state.b.stats.atk * 1.22) };
@@ -1264,10 +1552,10 @@ export function tickBattleExchange(state) {
       side: "B",
       from: "B",
       to: "A",
-      phaseName: state.phase2Name || "BOSS ENRAGE",
+      phaseName: state.phase2Name || "BOSS ENRAGE!",
       hpA: state.a.hp,
       hpB: state.b.hp,
-      text: "⚡ PHASE 2: " + state.b.name + " enters " + (state.phase2Name || "ENRAGE") + "! Attack power surges!",
+      text: "⚡ PHASE 2: " + (state.phase2Name || state.b.name + " ENRAGES!") + " Storm front hits & attack power surges!",
     };
     state.log.push(phaseEv);
     events.push(phaseEv);
@@ -1288,26 +1576,62 @@ export function tickBattleExchange(state) {
   events.push(evA);
   if (checkBattleEnd(state)) return events;
 
-  if (state.enemyTelegraph) {
-    state.enemyTelegraph = false;
-    const heavyMult = state.bossPhase === 2 ? 2.15 : 1.85;
-    const hitHeavy = resolveHit(state, state.b, state.a, heavyMult, "heavy", { isTelegraphed: true });
-    const evHeavy = {
+  // Player 3D Naval Fleet Volley (when warships are built!)
+  const fA = state.a.fleet;
+  const activeShips = fA ? SHIP_ORDER.filter((id) => (fA[id] || 0) > 0) : [];
+  if (activeShips.length > 0) {
+    const fleetScale = (fA.gunboat * 0.08 + fA.destroyer * 0.14 + fA.dreadnought * 0.24) * (state.a.stats.fleetMult || 1);
+    const shipClass = fA.dreadnought > 0 ? "dreadnought" : fA.destroyer > 0 ? "destroyer" : "gunboat";
+    const hitFleet = resolveHit(state, state.a, state.b, Math.min(1.4, 0.28 + fleetScale), "fleet");
+    const evFleet = {
       round: state.round,
-      kind: hitHeavy.perfectBlocked ? "perfect_block" : "salvo",
-      from: "B",
-      to: "A",
-      ...hitHeavy,
-      telegraphName: state.telegraphName,
+      kind: "fleet_volley",
+      from: "A",
+      to: "B",
+      shipClass,
+      ships: activeShips,
+      ...hitFleet,
       hpA: state.a.hp,
       hpB: state.b.hp,
-      text: hitHeavy.perfectBlocked
-        ? "★ PERFECT BLOCK! " + state.a.name + " counters " + state.telegraphName + " (" + hitHeavy.dmg + " DMG taken, +25 ⚡)!"
-        : "💥 " + state.b.name + " unleashes " + state.telegraphName + " for " + hitHeavy.dmg + " DMG" + (hitHeavy.shielded ? " [shielded]" : "!"),
+      text: "⚓ Naval Fleet (" + activeShips.map((id) => SHIP_DEFS[id].name.split(" ")[1]).join(" + ") + ") fires for " + hitFleet.dmg + " DMG" + (hitFleet.crit ? " (CRIT!)" : "") + "!",
     };
-    state.log.push(evHeavy);
-    events.push(evHeavy);
+    state.log.push(evFleet);
+    events.push(evFleet);
     if (checkBattleEnd(state)) return events;
+  }
+
+  if (state.enemyTelegraph) {
+    state.enemyTelegraph = false;
+    const isPhase2Double = state.bossPhase === 2;
+    const hitCount = isPhase2Double ? 2 : 1;
+    for (let h = 0; h < hitCount; h++) {
+      const heavyMult = isPhase2Double ? 1.32 : 1.85;
+      const hitHeavy = resolveHit(state, state.b, state.a, heavyMult, "heavy", {
+        isTelegraphed: true,
+        keepPerfectShield: isPhase2Double && h === 0,
+      });
+      const pbNote = hitHeavy.perfectBlocked
+        ? "+" + hitHeavy.perfectEnergy + "⚡" + (hitHeavy.perfectHeal ? " +" + hitHeavy.perfectHeal + " HP" : "")
+        : "";
+      const evHeavy = {
+        round: state.round,
+        kind: hitHeavy.perfectBlocked ? "perfect_block" : "salvo",
+        from: "B",
+        to: "A",
+        ...hitHeavy,
+        doubleBarrage: isPhase2Double,
+        hitIndex: h,
+        telegraphName: state.telegraphName,
+        hpA: state.a.hp,
+        hpB: state.b.hp,
+        text: hitHeavy.perfectBlocked
+          ? "★ PERFECT BLOCK! " + state.a.name + " counters " + state.telegraphName + (isPhase2Double ? " [" + (h + 1) + "/2]" : "") + " (" + hitHeavy.dmg + " DMG, " + pbNote + ")!"
+          : "💥 " + state.b.name + " unleashes " + state.telegraphName + (isPhase2Double ? " [" + (h + 1) + "/2]" : "") + " for " + hitHeavy.dmg + " DMG" + (hitHeavy.shielded ? " [shielded]" : "!"),
+      };
+      state.log.push(evHeavy);
+      events.push(evHeavy);
+      if (checkBattleEnd(state)) return events;
+    }
   } else {
     const freq = state.bossPhase === 2 ? 2 : state.telegraphEvery || 3;
     if (state.round % freq === 0 && state.round >= 2) {

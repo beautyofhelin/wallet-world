@@ -22,10 +22,11 @@
     </a>
 
     <nav class="tabs" aria-label="Game modes">
-      <button class="tab active" data-mode="island" id="tab-island">My Island</button>
-      <button class="tab" data-mode="build" id="tab-build">Build <span class="tab-badge" id="build-badge" hidden>0</span></button>
+      <button class="tab active" data-mode="island" id="tab-island">Island</button>
+      <button class="tab" data-mode="build" id="tab-build">Build &amp; Fleet <span class="tab-badge" id="build-badge" hidden>0</span></button>
+      <button class="tab" data-mode="skills" id="tab-skills">Skills <span class="tab-badge skill" id="skills-badge" hidden>0</span></button>
       <button class="tab" data-mode="campaign" id="tab-campaign">Campaign <span class="tab-badge star" id="campaign-badge">0★</span></button>
-      <button class="tab" data-mode="explore" id="tab-explore">Raid &amp; Explore</button>
+      <button class="tab" data-mode="explore" id="tab-explore">Raid</button>
     </nav>
 
     <div class="top-actions">
@@ -99,6 +100,11 @@
               <span class="hptext" id="bh-hptext-b"></span>
             </div>
           </div>
+        </div>
+
+        <!-- Dramatic Boss Phase 2 Enrage Banner -->
+        <div class="phase2-banner" id="phase2-banner" hidden>
+          <span id="phase2-text">⚡ PHASE 2: TOLY'S OVERDRIVE!</span>
         </div>
 
         <!-- Telegraph Warning Banner -->
@@ -240,11 +246,20 @@
         </section>
       </div>
 
-      <!-- BUILD & UPGRADE PANE -->
+      <!-- BUILD & NAVAL FLEET PANE -->
       <div class="pane" id="pane-build" hidden>
         <section class="card">
           <div class="card-head">
-            <h2>Build &amp; Upgrade Island</h2>
+            <h2>Naval Shipyard &amp; Fleet</h2>
+            <span class="gold-tag" id="fleet-gold-display">🪙 95g</span>
+          </div>
+          <p class="muted small-copy">Built warships patrol your 3D island, hunt invading pirate raiders, and sail beside you into every live naval battle!</p>
+          <div class="build-list" id="fleet-list"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Island Structures</h2>
             <span class="gold-tag" id="build-gold-display">🪙 95g</span>
           </div>
           <p class="muted small-copy" id="build-cap-note">Every structure appears live on your 3D island and fights for you in defense &amp; naval raids.</p>
@@ -253,6 +268,21 @@
             <span>Vault Loot: <strong id="loot-mult">1.00×</strong></span>
           </div>
           <div class="build-list" id="build-list"></div>
+        </section>
+      </div>
+
+      <!-- COMMANDER SKILL TREE PANE -->
+      <div class="pane" id="pane-skills" hidden>
+        <section class="card">
+          <div class="card-head">
+            <h2>Commander Skill Tree</h2>
+            <span class="sp-pill" id="sp-pill">0 SP Available</span>
+          </div>
+          <p class="muted small-copy">Earn <strong>+1 Skill Point</strong> every Commander Level gained or every 3 Campaign Stars earned. Perks apply permanently to combat, fleet, and gold income.</p>
+          <div class="skill-branches" id="skill-branches"></div>
+          <div class="reset-row">
+            <button type="button" class="link-btn" id="reset-skills-btn">Reset &amp; refund all Skill Points</button>
+          </div>
         </section>
       </div>
 

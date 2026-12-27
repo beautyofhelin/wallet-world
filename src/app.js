@@ -4,6 +4,10 @@ import {
   THEMES, themeUnlocked, BADGES, freshProgress, getWalletState, evaluateBadges,
   COMMANDER_RANKS, commanderRankFor, BUILDING_ORDER, BUILDING_DEFS, buildingCost,
   totalBuildingLevels, passiveGoldPerSec, harborCapacity, lootMultiplier,
+  bountyMultiplier, xpMultiplier,
+  SHIP_ORDER, SHIP_DEFS, shipCost, totalFleetLevels,
+  SKILL_BRANCHES, SKILL_DEFS, SKILL_ORDER, emptySkills,
+  earnedSkillPoints, availableSkillPoints,
   CAMPAIGN_STAGES, raidDifficultyFor,
   ABILITY_DEFS, createBattleState, tickBattleExchange, useBattleAbility, battleStarsFor,
 } from "./core.js";
@@ -104,21 +108,44 @@ class Soundscape {
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this._tone(f, 0.2, "triangle", 0.13), i * 85));
   }
   cannon() {
-    this._tone(150, 0.18, "sawtooth", 0.14, 48);
+    this._tone(135, 0.22, "sawtooth", 0.16, 38);
+    this._tone(78, 0.24, "triangle", 0.14, 28);
+  }
+  fleetShot() {
+    this._tone(320, 0.11, "triangle", 0.1, 140);
+    setTimeout(() => this._tone(260, 0.1, "sawtooth", 0.08, 90), 55);
   }
   shield() {
-    this._tone(420, 0.22, "sine", 0.13, 840);
+    this._tone(380, 0.25, "sine", 0.14, 780);
+    this._tone(570, 0.28, "triangle", 0.09, 1140);
   }
   perfectBlock() {
-    this._tone(587, 0.14, "triangle", 0.15, 880);
-    setTimeout(() => this._tone(1174, 0.25, "sine", 0.15), 80);
+    this._tone(587, 0.14, "triangle", 0.16, 880);
+    setTimeout(() => this._tone(880, 0.18, "sine", 0.15, 1318), 65);
+    setTimeout(() => this._tone(1174, 0.28, "sine", 0.15), 130);
   }
   storm() {
-    this._tone(880, 0.26, "sawtooth", 0.12, 180);
+    this._tone(960, 0.28, "sawtooth", 0.13, 140);
+    setTimeout(() => this._tone(110, 0.34, "triangle", 0.14, 42), 70);
   }
   orbital() {
-    this._tone(220, 0.45, "sawtooth", 0.15, 60);
-    setTimeout(() => this._tone(880, 0.35, "triangle", 0.14, 320), 90);
+    this._tone(220, 0.48, "sawtooth", 0.16, 55);
+    setTimeout(() => this._tone(880, 0.38, "sine", 0.15, 440), 70);
+    setTimeout(() => this._tone(1320, 0.28, "triangle", 0.11, 660), 140);
+  }
+  phase2() {
+    this._tone(160, 0.36, "sawtooth", 0.17, 68);
+    setTimeout(() => this._tone(120, 0.42, "sawtooth", 0.17, 52), 160);
+    setTimeout(() => this._tone(480, 0.26, "triangle", 0.12, 240), 260);
+  }
+  shipLaunch() {
+    this._tone(220, 0.2, "triangle", 0.14, 330);
+    setTimeout(() => this._tone(330, 0.24, "sine", 0.14, 440), 110);
+    setTimeout(() => this._tone(659, 0.25, "triangle", 0.12), 220);
+  }
+  skillUnlock() {
+    this._tone(523, 0.12, "triangle", 0.13, 659);
+    setTimeout(() => this._tone(784, 0.18, "sine", 0.13, 1046), 75);
   }
   win() {
     [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this._tone(f, 0.24, "triangle", 0.13), i * 100));
@@ -183,16 +210,20 @@ function currentWalletState() {
 function grantRewards(goldDelta, xpDelta, reason = "") {
   const ws = currentWalletState();
   const prevRank = commanderRankFor(ws.xp);
-  const mult = lootMultiplier(ws.buildings, ws.xp);
+  const isBounty = reason === "victory" || reason === "raider" || reason === "skirmish";
+  const mult = isBounty
+    ? bountyMultiplier(ws.buildings, ws.xp, ws.skills)
+    : lootMultiplier(ws.buildings, ws.xp, ws.skills);
   const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult) : 0;
+  const finalXp = Math.max(0, Math.round(xpDelta * xpMultiplier(ws.skills)));
   ws.gold += finalGold;
-  ws.xp += Math.max(0, Math.round(xpDelta));
+  ws.xp += finalXp;
   progress.xp = Math.max(progress.xp || 0, ws.xp);
 
   const nextRank = commanderRankFor(ws.xp);
   if (nextRank.level > prevRank.level) {
     sound.levelUp();
-    toast("🎉 LEVEL UP! Lv " + nextRank.level + " " + nextRank.name + " — " + nextRank.perk, 4800);
+    toast("🎉 LEVEL UP! Lv " + nextRank.level + " " + nextRank.name + " (+1 Skill Point) — " + nextRank.perk, 4800);
   }
   const ev = evaluateBadges(progress, currentCity?.metrics, ws);
   progress.badges = ev.badges;
@@ -202,7 +233,7 @@ function grantRewards(goldDelta, xpDelta, reason = "") {
   }
   saveProgress();
   updateAllUI();
-  return { gold: finalGold, xp: xpDelta, reason };
+  return { gold: finalGold, xp: finalXp, reason };
 }
 
 function rebuildCurrentIslandVisuals(keepCamera = true) {
@@ -210,6 +241,7 @@ function rebuildCurrentIslandVisuals(keepCamera = true) {
   const ws = currentWalletState();
   currentCity.island = generateIsland(currentCity.address, currentCity.metrics, ws.buildings);
   renderer.setDefenseLevels(ws.buildings.cannon, ws.buildings.harbor);
+  renderer.setFleetLevels(ws.fleet);
   if (currentMode !== "battle") {
     renderer.setIsland(currentCity.island, currentCity.metrics, { keepCamera });
   }
@@ -292,6 +324,7 @@ async function openCity(address, customRpc = "") {
 
     $("addr-input").value = city.address;
     renderer.setDefenseLevels(ws.buildings.cannon, ws.buildings.harbor);
+    renderer.setFleetLevels(ws.fleet);
     renderer.setIsland(city.island, city.metrics, { keepCamera: false });
 
     const srcEl = $("source-pill");
@@ -317,6 +350,7 @@ function setMode(mode) {
     stopBattleLoop();
     $("battle-hud").hidden = true;
     $("telegraph-banner").hidden = true;
+    $("phase2-banner").hidden = true;
     $("battle-controls").hidden = true;
     $("battle-log-card").hidden = true;
     $("victory").hidden = true;
@@ -335,6 +369,7 @@ function setMode(mode) {
 
   $("pane-island").hidden = mode !== "island";
   $("pane-build").hidden = mode !== "build";
+  $("pane-skills").hidden = mode !== "skills";
   $("pane-campaign").hidden = mode !== "campaign" && mode !== "battle";
   $("pane-explore").hidden = mode !== "explore";
 
@@ -375,6 +410,64 @@ function upgradeBuilding(id) {
 }
 
 // ---------- UI Rendering ----------
+function upgradeShip(id) {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  const def = SHIP_DEFS[id];
+  if (!def) return;
+  const lv = ws.fleet[id] || 0;
+  const cost = shipCost(id, lv);
+  const rank = commanderRankFor(ws.xp);
+  if (cost == null) return;
+  if (rank.level < def.minRank) {
+    toast("Requires Commander Lv " + def.minRank + " to unlock " + def.name + "!");
+    return;
+  }
+  if (lv >= rank.maxBuildingLv) {
+    toast("Reach Commander Lv " + (rank.level + 1) + " to upgrade warships to Lv " + (lv + 1) + "!");
+    return;
+  }
+  if (ws.gold < cost) {
+    toast("Need " + cost + "g Gold! Collect Harbor Gold or raid Stage 1.");
+    return;
+  }
+  ws.gold -= cost;
+  ws.fleet[id] = lv + 1;
+  ws.xp += Math.round((28 + lv * 18) * xpMultiplier(ws.skills));
+  progress.xp = Math.max(progress.xp, ws.xp);
+  sound.shipLaunch();
+  renderer.setFleetLevels(ws.fleet);
+  renderer.triggerShipBuildEffect(id, def.name.split(" ")[1].toUpperCase() + " LV " + (lv + 1) + "!");
+  saveProgress();
+  updateAllUI();
+  toast(def.icon + " " + def.name + " launched at Lv " + (lv + 1) + "!");
+}
+
+function unlockSkill(id) {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  const def = SKILL_DEFS[id];
+  if (!def || ws.skills[id]) return;
+  if (availableSkillPoints(ws) <= 0) {
+    toast("No Skill Points available! Gain a Commander Level or earn 3 Campaign Stars.");
+    return;
+  }
+  ws.skills[id] = true;
+  sound.skillUnlock();
+  saveProgress();
+  updateAllUI();
+  toast(def.icon + " Unlocked " + def.name + "!");
+}
+
+function resetSkills() {
+  if (!currentCity) return;
+  const ws = currentWalletState();
+  ws.skills = emptySkills();
+  saveProgress();
+  updateAllUI();
+  toast("Skill Points refunded — pick a new Commander build!");
+}
+
 function updateHarborCollectBtn() {
   const btn = $("collect-gold-btn");
   if (!currentCity || currentMode === "battle") {
@@ -399,7 +492,12 @@ function updateObjectiveNudge() {
     return;
   }
   const ws = currentWalletState();
-  const totalLv = totalBuildingLevels(ws.buildings);
+  const totalLv = totalBuildingLevels(ws.buildings) + totalFleetLevels(ws.fleet);
+  const availSP = availableSkillPoints(ws);
+  if (availSP > 0) {
+    el.innerHTML = "You have <strong>" + availSP + " Commander Skill Point" + (availSP > 1 ? "s" : "") + "</strong>! Open <strong>Skills</strong> to unlock Warlord, Fortress, or Tycoon perks!";
+    return;
+  }
   const rank = commanderRankFor(ws.xp);
   const s1 = ws.campaignStars["stage-1"] || 0;
   const s5 = ws.campaignStars["stage-5"] || 0;
@@ -424,7 +522,7 @@ function updateAllUI() {
   if (!currentCity) return;
   const ws = currentWalletState();
   const rank = commanderRankFor(ws.xp);
-  const stats = combatStats(currentCity.metrics, ws.buildings, { xp: ws.xp });
+  const stats = combatStats(currentCity.metrics, ws.buildings, { xp: ws.xp, fleet: ws.fleet, skills: ws.skills });
 
   // Topbar pills
   $("gold-pill").textContent = "🪙 " + ws.gold + "g";
@@ -432,16 +530,27 @@ function updateAllUI() {
   $("mini-xp-fill").style.width = Math.round(rank.progress * 100) + "%";
   $("power-pill").textContent = "⚔ " + stats.power;
 
-  // Build affordable badge
+  // Build & Fleet affordable badge
   let affordable = 0;
   for (const id of BUILDING_ORDER) {
     const lv = ws.buildings[id] || 0;
     const cost = buildingCost(id, lv);
     if (cost != null && lv < rank.maxBuildingLv && ws.gold >= cost) affordable++;
   }
+  for (const id of SHIP_ORDER) {
+    const lv = ws.fleet[id] || 0;
+    const cost = shipCost(id, lv);
+    if (cost != null && rank.level >= SHIP_DEFS[id].minRank && lv < rank.maxBuildingLv && ws.gold >= cost) affordable++;
+  }
   const bb = $("build-badge");
   bb.textContent = String(affordable);
   bb.hidden = affordable === 0;
+
+  // Commander Skill Points badge
+  const availSP = availableSkillPoints(ws);
+  const skillsBadge = $("skills-badge");
+  skillsBadge.textContent = String(availSP);
+  skillsBadge.hidden = availSP === 0;
 
   // Campaign star badge
   const totalStars = Object.values(ws.campaignStars || {}).reduce((s, v) => s + (Number(v) || 0), 0);
@@ -514,12 +623,82 @@ function updateAllUI() {
       (haveBadges.has(b.id) ? "★ " : "○ ") + b.name + '</strong><span>' + b.desc + '</span></div>'
   ).join("");
 
+  // Naval Shipyard & Fleet Pane
+  $("fleet-gold-display").textContent = "🪙 " + ws.gold + "g";
+  const fleetList = $("fleet-list");
+  fleetList.innerHTML = "";
+  for (const id of SHIP_ORDER) {
+    const def = SHIP_DEFS[id];
+    const lv = ws.fleet[id] || 0;
+    const cost = shipCost(id, lv);
+    const rankLocked = rank.level < def.minRank;
+    const capped = lv >= rank.maxBuildingLv && lv < def.maxLevel;
+    const canAfford = cost != null && !rankLocked && !capped && ws.gold >= cost;
+
+    const card = document.createElement("div");
+    card.className = "ship-card ship-" + id + (canAfford ? " can-afford" : "");
+    const pips = Array.from({ length: 5 }, (_, i) => '<span class="pip' + (i < lv ? " on" : "") + '"></span>').join("");
+    const effectLine = lv > 0 ? def.effectAt(lv) : "Not built yet · " + def.shortEffect;
+
+    card.innerHTML =
+      '<div class="build-top">' +
+        '<span class="build-title">' + def.icon + ' ' + def.name + ' <span class="muted">Lv ' + lv + '/5</span></span>' +
+        '<span class="pips">' + pips + '</span>' +
+      '</div>' +
+      '<div class="build-effect">' + effectLine + '</div>' +
+      '<div class="build-foot">' +
+        '<span class="build-role">' + def.role + '</span>' +
+        '<button class="btn small ' + (canAfford ? "primary" : "") + '" data-ship="' + id + '"' + (cost == null || rankLocked || capped || !canAfford ? " disabled" : "") + '>' +
+          (cost == null ? "MAX LV" : rankLocked ? "Unlock Cmd Lv " + def.minRank : capped ? "Need Cmd Lv " + (rank.level + 1) : (lv === 0 ? "Launch · " : "Upgrade · ") + cost + "g") +
+        '</button>' +
+      '</div>';
+
+    card.querySelector("button")?.addEventListener("click", () => upgradeShip(id));
+    fleetList.appendChild(card);
+  }
+
   // Build & Upgrade Pane
   $("build-gold-display").textContent = "🪙 " + ws.gold + "g";
   $("build-cap-note").textContent =
     "Commander Lv " + rank.level + " unlocks structures up to Lv " + rank.maxBuildingLv + ". Every build appears live on your island!";
-  $("passive-rate").textContent = passiveGoldPerSec(ws.buildings, ws.xp).toFixed(1) + "g/sec";
-  $("loot-mult").textContent = lootMultiplier(ws.buildings, ws.xp).toFixed(2) + "×";
+  $("passive-rate").textContent = passiveGoldPerSec(ws.buildings, ws.xp, ws.skills).toFixed(1) + "g/sec";
+  $("loot-mult").textContent = lootMultiplier(ws.buildings, ws.xp, ws.skills).toFixed(2) + "×";
+
+  // Commander Skill Tree Pane
+  const spPill = $("sp-pill");
+  spPill.textContent = availSP + " SP Available (" + earnedSkillPoints(ws) + " earned)";
+  spPill.classList.toggle("has-sp", availSP > 0);
+  const branchHost = $("skill-branches");
+  branchHost.innerHTML = "";
+  for (const br of SKILL_BRANCHES) {
+    const brEl = document.createElement("div");
+    brEl.className = "skill-branch";
+    const branchSkills = SKILL_ORDER.map((sid) => SKILL_DEFS[sid]).filter((s) => s.branch === br.id);
+    const activeCount = branchSkills.filter((s) => ws.skills[s.id]).length;
+    brEl.innerHTML =
+      '<div class="skill-branch-head">' +
+        '<strong>' + br.icon + ' ' + br.name + ' <span class="muted">(' + activeCount + '/3)</span></strong>' +
+        '<small>' + br.subtitle + '</small>' +
+      '</div><div class="skill-nodes"></div>';
+    const nodesHost = brEl.querySelector(".skill-nodes");
+    for (const sk of branchSkills) {
+      const owned = !!ws.skills[sk.id];
+      const canUnlock = !owned && availSP > 0;
+      const node = document.createElement("div");
+      node.className = "skill-node" + (owned ? " unlocked" : canUnlock ? " can-unlock" : "");
+      node.innerHTML =
+        '<div class="skill-node-info">' +
+          '<strong>' + sk.icon + ' ' + sk.name + '</strong>' +
+          '<span>' + sk.desc + '</span>' +
+        '</div>' +
+        (owned
+          ? '<span class="skill-state">✓ ACTIVE</span>'
+          : '<button class="btn small ' + (canUnlock ? "primary" : "") + '" data-skill="' + sk.id + '"' + (canUnlock ? "" : " disabled") + '>Unlock · 1 SP</button>');
+      node.querySelector("button")?.addEventListener("click", () => unlockSkill(sk.id));
+      nodesHost.appendChild(node);
+    }
+    branchHost.appendChild(brEl);
+  }
 
   const buildList = $("build-list");
   buildList.innerHTML = "";
@@ -641,7 +820,21 @@ function stopBattleLoop() {
   }
 }
 
+function scrollStageIntoView() {
+  if (typeof window === "undefined") return;
+  try {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.innerWidth <= 1080) {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  } catch {
+    window.scrollTo(0, 0);
+  }
+}
+
 async function startCampaignStage(stage) {
+  scrollStageIntoView();
   if (!currentCity) return;
   $("loading").hidden = false;
   $("loading-text").textContent = "Scouting " + stage.name + "…";
@@ -656,6 +849,7 @@ async function startCampaignStage(stage) {
 }
 
 async function startCustomRaid(targetAddress) {
+  scrollStageIntoView();
   if (!currentCity) return;
   if (!isValidAddress(targetAddress)) {
     toast("Paste a valid Base58 Solana public address to raid.");
@@ -682,6 +876,8 @@ function launchBattle(cityA, cityB, options = {}) {
 
   battleState = createBattleState(battleCityA, battleCityB, {
     buildingsA: ws.buildings,
+    fleetA: ws.fleet,
+    skillsA: ws.skills,
     xpA: ws.xp,
     campaignStage: options.campaignStage || null,
     bossProfile: options.bossProfile || null,
@@ -690,6 +886,7 @@ function launchBattle(cityA, cityB, options = {}) {
 
   currentMode = "battle";
   setMode("battle");
+  scrollStageIntoView();
 
   $("stage-title").hidden = true;
   $("collect-gold-btn").hidden = true;
@@ -699,6 +896,7 @@ function launchBattle(cityA, cityB, options = {}) {
   $("battle-hud").hidden = false;
   $("battle-log-card").hidden = false;
   $("victory").hidden = true;
+  $("phase2-banner").hidden = true;
   $("battle-log").innerHTML = "";
 
   renderer.setBattle(battleCityA, battleCityB, battleState);
@@ -714,7 +912,13 @@ function launchBattle(cityA, cityB, options = {}) {
     for (const ev of events) {
       renderer.addBattleFx(ev);
       appendBattleLog(ev);
-      if (ev.kind === "perfect_block") sound.perfectBlock();
+      if (ev.kind === "phase2") {
+        sound.phase2();
+        $("phase2-text").textContent = "⚡ PHASE 2: " + (ev.phaseName || "BOSS OVERDRIVE!");
+        $("phase2-banner").hidden = false;
+        setTimeout(() => { $("phase2-banner").hidden = true; }, 3200);
+      } else if (ev.kind === "perfect_block") sound.perfectBlock();
+      else if (ev.kind === "fleet_volley") sound.fleetShot();
       else if (ev.kind === "storm") sound.storm();
       else if (ev.kind === "salvo" || ev.kind === "volley") sound.cannon();
       else if (ev.kind === "aegis") sound.shield();
@@ -1082,7 +1286,7 @@ window.addEventListener("keydown", (e) => {
 setInterval(() => {
   if (!currentCity) return;
   const ws = currentWalletState();
-  const rate = passiveGoldPerSec(ws.buildings, ws.xp);
+  const rate = passiveGoldPerSec(ws.buildings, ws.xp, ws.skills);
   if (rate > 0) {
     const cap = harborCapacity(ws.buildings);
     ws.harborBank = Math.min(cap, (ws.harborBank || 0) + rate);

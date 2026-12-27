@@ -715,3 +715,115 @@ input:focus { outline: none; border-color: var(--accent); }
   .ability-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer { flex-direction: column; text-align: center; }
 }
+
+
+/* ---------- v4: Naval Fleet, Commander Skill Tree & Boss Phase 2 Banner ---------- */
+.tab-badge.skill {
+  background: linear-gradient(135deg, #c084fc, #7c3aed);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(192, 132, 252, 0.55);
+}
+
+.phase2-banner {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  background: linear-gradient(135deg, rgba(124, 18, 68, 0.96), rgba(64, 16, 112, 0.96));
+  border: 2px solid #ff5c93;
+  color: #fff0f6;
+  padding: 9px 18px;
+  border-radius: 99px;
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  box-shadow: 0 0 32px rgba(255, 68, 136, 0.65), 0 8px 24px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  animation: phase2Pulse 0.7s ease-in-out infinite alternate;
+}
+@keyframes phase2Pulse {
+  from { transform: translateX(-50%) scale(1); box-shadow: 0 0 24px rgba(255, 68, 136, 0.55); }
+  to { transform: translateX(-50%) scale(1.04); box-shadow: 0 0 40px rgba(192, 108, 255, 0.85); }
+}
+
+.ship-card {
+  background: linear-gradient(135deg, rgba(10, 22, 46, 0.84), rgba(14, 16, 38, 0.9));
+  border: 1px solid rgba(90, 210, 255, 0.25);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ship-card.can-afford { border-color: rgba(86, 240, 255, 0.62); box-shadow: 0 0 14px rgba(86, 240, 255, 0.14); }
+.ship-card.ship-dreadnought { border-color: rgba(192, 132, 252, 0.36); }
+.ship-card.ship-dreadnought.can-afford { border-color: rgba(192, 132, 252, 0.72); }
+
+.sp-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(168, 85, 247, 0.22);
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  color: #e9d5ff;
+}
+.sp-pill.has-sp {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.45), rgba(86, 240, 255, 0.28));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.35);
+}
+
+.skill-branches { display: flex; flex-direction: column; gap: 11px; margin-top: 8px; }
+.skill-branch {
+  background: rgba(8, 15, 32, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 11px;
+}
+.skill-branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.skill-branch-head strong { font-size: 13px; }
+.skill-branch-head small { font-size: 11px; color: var(--muted); }
+.skill-nodes { display: flex; flex-direction: column; gap: 7px; }
+.skill-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(14, 24, 48, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color 0.15s, background 0.15s;
+}
+.skill-node.unlocked {
+  background: linear-gradient(135deg, rgba(20, 62, 56, 0.65), rgba(14, 34, 54, 0.8));
+  border-color: rgba(88, 224, 197, 0.55);
+}
+.skill-node.can-unlock {
+  border-color: rgba(192, 132, 252, 0.55);
+}
+.skill-node-info { min-width: 0; }
+.skill-node-info strong { display: block; font-size: 12.5px; color: var(--text); }
+.skill-node-info span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.skill-state {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6ef7c8;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .tab { padding: 7px 5px; font-size: 11px; white-space: nowrap; }
+  .phase2-banner { font-size: 11px; padding: 6px 12px; top: 68px; white-space: normal; text-align: center; width: calc(100% - 24px); }
+  .ability-btn { padding: 8px 10px; }
+  .ability-btn .ab-key { display: none; }
+}

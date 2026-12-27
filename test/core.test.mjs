@@ -8,6 +8,15 @@ import {
   passiveGoldPerSec, lootMultiplier, shipTierForRoll,
   CAMPAIGN_STAGES, raidDifficultyFor,
   matchupKey, createBattleState, useBattleAbility, tickBattleExchange, simulateBattle, battleStarsFor,
+  SHIP_ORDER,
+  SHIP_DEFS,
+  shipCost,
+  totalFleetLevels,
+  SKILL_ORDER,
+  earnedSkillPoints,
+  availableSkillPoints,
+  bountyMultiplier,
+  xpMultiplier,
 } from "../src/core.js";
 
 const showcase = JSON.parse(fs.readFileSync(new URL("../data/showcase.json", import.meta.url), "utf8"));
@@ -236,4 +245,121 @@ test("combat stats use log scaling so SOL alone does not decide", () => {
 
 test("short address keeps both ends", () => {
   assert.equal(shortAddress("MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9"), "MfyJ…aQo9");
+});
+
+test("naval fleet warships scale combat power and fire fleet_volley in battle", () => {
+  assert.deepEqual(SHIP_ORDER, ["gunboat", "destroyer", "dreadnought"]);
+  assert.equal(shipCost("gunboat", 0), 70);
+  assert.equal(shipCost("dreadnought", 5), null);
+  assert.equal(SHIP_DEFS.dreadnought.minRank, 3);
+
+  const helin = byId("helin");
+  const perc = byId("percolator");
+  const mA = computeMetrics(helin);
+  const mB = computeMetrics(perc);
+  const baseStats = combatStats(mA, { cannon: 2, bastion: 2, harbor: 1, spire: 1, vault: 1 }, { xp: 400 });
+  const fleet = { gunboat: 2, destroyer: 2, dreadnought: 1 };
+  const fleetStats = combatStats(mA, { cannon: 2, bastion: 2, harbor: 1, spire: 1, vault: 1 }, { xp: 400, fleet });
+  assert.equal(totalFleetLevels(fleet), 5);
+  assert.ok(fleetStats.hp > baseStats.hp + 400);
+  assert.ok(fleetStats.atk > baseStats.atk + 120);
+  assert.ok(fleetStats.power > baseStats.power);
+
+  const st = createBattleState(
+    { address: helin.address, label: "Helin", metrics: mA },
+    { address: perc.address, label: "Perc", metrics: mB },
+    { buildingsA: { cannon: 2, bastion: 2, harbor: 1, spire: 1, vault: 1 }, fleetA: fleet, xpA: 400, bossProfile: CAMPAIGN_STAGES[4].bossProfile }
+  );
+  const evs = tickBattleExchange(st);
+  const fleetEv = evs.find((e) => e.kind === "fleet_volley");
+  assert.ok(fleetEv, "Built fleet must emit fleet_volley event in battle");
+  assert.equal(fleetEv.shipClass, "dreadnought");
+  assert.ok(fleetEv.dmg > 0);
+});
+
+test("commander skill tree earns SP from levels & stars and applies all 9 perks", () => {
+  assert.equal(SKILL_ORDER.length, 9);
+  const ws = {
+    xp: 310, // Lv 3 -> +2 SP
+    campaignStars: { "stage-1": 3, "stage-2": 3, "stage-3": 1 }, // 7 stars -> +2 SP
+    skills: { ap_shells: true, reinforced_hulls: true },
+  };
+  assert.equal(earnedSkillPoints(ws), 4);
+  assert.equal(availableSkillPoints(ws), 2);
+
+  const helin = byId("helin");
+  const mA = computeMetrics(helin);
+  const b = { cannon: 3, bastion: 3, harbor: 3, spire: 3, vault: 3 };
+  const noSkill = combatStats(mA, b, { xp: 400 });
+  const withSkills = combatStats(mA, b, {
+    xp: 400,
+    skills: {
+      ap_shells: true,
+      crit_broadside: true,
+      overcharged_orbital: true,
+      reinforced_hulls: true,
+    },
+  });
+  assert.ok(withSkills.hp > noSkill.hp * 1.15, "Reinforced Hulls gives +18% Max HP");
+  assert.ok(withSkills.critBonus >= 0.18, "Critical Broadside gives +18% Crit Chance");
+  assert.ok(withSkills.salvoMult > noSkill.salvoMult * 1.14, "AP Shells gives +15% Salvo DMG");
+  assert.ok(withSkills.stormMult > noSkill.stormMult * 1.29, "Overcharged Orbital gives +30% Storm DMG");
+  assert.ok(withSkills.orbitalMult >= 1.3, "Overcharged Orbital gives +30% Ultimate DMG");
+
+  assert.ok(passiveGoldPerSec(b, 400, { golden_routes: true }) > passiveGoldPerSec(b, 400));
+  assert.ok(bountyMultiplier(b, 400, { bounty_hunter: true }) > lootMultiplier(b, 400) * 1.29);
+  assert.equal(xpMultiplier({ fast_learner: true }), 1.25);
+
+  // Master Tactician + Auto-Repair Drones in live battle
+  const toly = byId("toly");
+  const st = createBattleState(
+    { address: helin.address, label: "Helin", metrics: mA },
+    { address: toly.address, label: "Toly", metrics: computeMetrics(toly) },
+    {
+      buildingsA: b,
+      xpA: 400,
+      skillsA: { master_tactician: true, auto_repair: true },
+      campaignStage: CAMPAIGN_STAGES[4],
+      bossProfile: CAMPAIGN_STAGES[4].bossProfile,
+    }
+  );
+  st.a.hp = Math.round(st.a.maxHp * 0.6);
+  st.enemyTelegraph = true;
+  st.a.energy = 40;
+  useBattleAbility(st, "A", "aegis");
+  const energyBefore = st.a.energy;
+  const evs = tickBattleExchange(st);
+  assert.ok(evs.some((e) => e.kind === "repair"), "Auto-Repair Drones must emit repair event");
+  const pb = evs.find((e) => e.kind === "perfect_block");
+  assert.ok(pb && pb.perfectEnergy === 35 && pb.perfectHeal > 0, "Master Tactician must grant +35 energy & heal 8% HP");
+  assert.ok(st.a.energy >= energyBefore + 35);
+});
+
+test("boss Phase 2 enrage triggers below 50% HP and unleashes telegraphed double-barrages", () => {
+  const helin = byId("helin");
+  const toly = byId("toly");
+  const stage5 = CAMPAIGN_STAGES[4];
+  assert.equal(stage5.phase2Name, "TOLY'S OVERDRIVE!");
+  assert.equal(CAMPAIGN_STAGES[5].phase2Name, "JUPITER HYPER-SWAP BARRAGE!");
+
+  const st = createBattleState(
+    { address: helin.address, label: "Helin", metrics: computeMetrics(helin) },
+    { address: toly.address, label: "toly.sol", metrics: computeMetrics(toly) },
+    {
+      buildingsA: { cannon: 4, bastion: 4, harbor: 3, spire: 4, vault: 4 },
+      fleetA: { gunboat: 3, destroyer: 3, dreadnought: 2 },
+      xpA: 700,
+      campaignStage: stage5,
+      bossProfile: stage5.bossProfile,
+    }
+  );
+  st.b.maxHp = 4000;
+  st.b.hp = 1900;
+  st.enemyTelegraph = true;
+  const evs = tickBattleExchange(st);
+  const p2 = evs.find((e) => e.kind === "phase2");
+  assert.ok(p2, "Phase 2 enrage must trigger below 50% HP");
+  assert.equal(st.bossPhase, 2);
+  const doubleHits = evs.filter((e) => e.doubleBarrage);
+  assert.equal(doubleHits.length, 2, "Phase 2 telegraphed attack must fire a 2-hit double barrage");
 });
