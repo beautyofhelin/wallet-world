@@ -14,6 +14,9 @@ import {
 import { loadCity } from "./chain.js";
 import { WorldRenderer } from "./render.js";
 import { renderPostcardCanvas, renderBattleCardCanvas, downloadCanvasPng } from "./cards.js";
+import {
+  createSkyState, stepSky, skyLook, skyEffects, lockWeather, WEATHER, forecastLabel,
+} from "./skies.js";
 
 const STORAGE_KEY = "wallet-world-progress-v3";
 const HELIN_ADDRESS = "MfyJcDhWskpuVrJspTxcodH5EWkie1tqjCgZ3gTaQo9";
@@ -167,7 +170,14 @@ function loadProgress() {
   }
 }
 
+function saveSkyPrefs() {
+  progress.sky = { time: sky.time, locked: sky.locked, cyclePaused: sky.cyclePaused };
+  progress.livingSky = livingSky;
+  progress.skyJournal = [...skyJournal];
+}
+
 function saveProgress() {
+  saveSkyPrefs();
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
   } catch {}
@@ -175,6 +185,17 @@ function saveProgress() {
 
 const sound = new Soundscape();
 let progress = loadProgress();
+
+// ---------- Living Skies (day/night cycle + dynamic weather) ----------
+const sky = createSkyState();
+if (progress.sky && typeof progress.sky === "object") {
+  if (typeof progress.sky.time === "number") sky.time = ((progress.sky.time % 1) + 1) % 1;
+  if (WEATHER[progress.sky.locked]) lockWeather(sky, progress.sky.locked);
+  sky.cyclePaused = !!progress.sky.cyclePaused;
+}
+let livingSky = progress.livingSky !== false;
+let skyEffectsNow = skyEffects(sky);
+const skyJournal = new Set(Array.isArray(progress.skyJournal) ? progress.skyJournal : []);
 let showcase = null;
 let cityCache = new Map();
 let currentCity = null;
@@ -214,7 +235,8 @@ function grantRewards(goldDelta, xpDelta, reason = "") {
   const mult = isBounty
     ? bountyMultiplier(ws.buildings, ws.xp, ws.skills)
     : lootMultiplier(ws.buildings, ws.xp, ws.skills);
-  const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult) : 0;
+  const skyBounty = reason === "raider" ? skyEffectsNow.bounty : 1;
+  const finalGold = goldDelta > 0 ? Math.round(goldDelta * mult * skyBounty) : 0;
   const finalXp = Math.max(0, Math.round(xpDelta * xpMultiplier(ws.skills)));
   ws.gold += finalGold;
   ws.xp += finalXp;
@@ -265,8 +287,9 @@ renderer.onRaiderSunk = (raider) => {
   ws.raidWave = (ws.raidWave || 1) + 1;
   progress.raidersSunk = (progress.raidersSunk || 0) + 1;
   sound.coin();
+  const stormBonus = skyEffectsNow.bounty > 1.05;
   const r = grantRewards(raider.bountyGold, raider.bountyXp, "raider");
-  toast("☠ Raider sunk! Wave " + (ws.raidWave - 1) + " cleared: +" + r.gold + "g +" + r.xp + " XP");
+  toast("☠ Raider sunk! Wave " + (ws.raidWave - 1) + " cleared: +" + r.gold + "g +" + r.xp + " XP" + (stormBonus ? " (weather bounty ×" + skyEffectsNow.bounty.toFixed(2) + ")" : ""));
 };
 
 renderer.onRaiderPillage = () => {
@@ -1286,7 +1309,7 @@ window.addEventListener("keydown", (e) => {
 setInterval(() => {
   if (!currentCity) return;
   const ws = currentWalletState();
-  const rate = passiveGoldPerSec(ws.buildings, ws.xp, ws.skills);
+    const rate = passiveGoldPerSec(ws.buildings, ws.xp, ws.skills) * (livingSky ? skyEffectsNow.harbor : 1);
   if (rate > 0) {
     const cap = harborCapacity(ws.buildings);
     ws.harborBank = Math.min(cap, (ws.harborBank || 0) + rate);
@@ -1294,11 +1317,160 @@ setInterval(() => {
   }
 }, 1000);
 
+
+// ---------- Living Skies UI & simulation ----------
+const SKY_JOURNAL = [
+  { id: "sunset", icon: "🌆", name: "Sunset Watcher" },
+  { id: "night", icon: "🌙", name: "Night Owl" },
+  { id: "rain", icon: "🌧️", name: "Rain Dancer" },
+  { id: "storm", icon: "⛈️", name: "Storm Chaser" },
+  { id: "fog", icon: "🌫️", name: "Fog Walker" },
+];
+const SKY_JOURNAL_GOLD = 30;
+let skyUiTimer = 0;
+let lastLightningToast = -99;
+
+function skyJournalReward(id) {
+  if (skyJournal.has(id)) return;
+  const entry = SKY_JOURNAL.find((e) => e.id === id);
+  if (!entry) return;
+  skyJournal.add(id);
+  const ws = currentWalletState();
+  ws.gold += SKY_JOURNAL_GOLD;
+  saveProgress();
+  toast(entry.icon + " Sky Journal: " + entry.name + "! +" + SKY_JOURNAL_GOLD + "g", 3600);
+  updateAllUI();
+}
+
+function stepLivingSky(dt) {
+  if (!livingSky) return;
+  const events = stepSky(sky, dt);
+  skyEffectsNow = skyEffects(sky);
+  renderer.raiderPace = skyEffectsNow.raiderPace;
+  for (const ev of events) {
+    if (ev === "weather:storm") toast("⛈️ Thunderstorm rolling in! Raiders attack faster — sink them for bonus bounty.", 4200);
+    else if (ev === "weather:rain") toast("🌧️ Rain over the island — Trade Harbor income boosted.", 3600);
+    else if (ev === "weather:fog") toast("🌫️ Sea fog creeping in — raiders sneak closer for extra bounty.", 3600);
+    else if (ev === "weather:clear") toast("☀️ The skies are clearing.", 2600);
+    else if (ev === "phase:sunset") { toast("🌆 Golden sunset over your island.", 2800); skyJournalReward("sunset"); }
+    else if (ev === "phase:night") { toast("🌙 Night falls — lanterns lit, harbor works the night shift (+gold).", 3400); skyJournalReward("night"); }
+    else if (ev === "seen:rain") skyJournalReward("rain");
+    else if (ev === "seen:storm") skyJournalReward("storm");
+    else if (ev === "seen:fog") skyJournalReward("fog");
+    else if (ev === "lightning" && currentMode !== "battle" && sky.elapsed - lastLightningToast > 20) {
+      lastLightningToast = sky.elapsed;
+    }
+  }
+  skyUiTimer -= dt;
+  if (skyUiTimer <= 0) {
+    skyUiTimer = 0.5;
+    updateSkyUI();
+    if (Math.floor(sky.elapsed) % 10 === 0) saveProgress();
+  }
+}
+
+function updateSkyUI() {
+  const chip = $("sky-chip");
+  if (!chip) return;
+  const widget = $("sky-widget");
+  widget.hidden = currentMode === "battle";
+  const look = skyLook(sky);
+  if (!livingSky) {
+    $("sky-chip-icon").textContent = "🎨";
+    $("sky-chip-clock").textContent = "Theme";
+    $("sky-chip-weather").textContent = "sky locked";
+  } else {
+    const bad = look.storm > 0.4 || look.rain > 0.4 || look.fog > 0.4;
+    $("sky-chip-icon").textContent = bad ? look.weatherIcon : look.phaseIcon;
+    $("sky-chip-clock").textContent = look.clock;
+    $("sky-chip-weather").textContent = look.weatherName;
+  }
+  const panel = $("sky-panel");
+  if (panel.hidden) return;
+  $("sky-now").textContent = livingSky
+    ? look.phaseIcon + " " + look.phaseName + " · " + look.clock + "  |  " + look.weatherIcon + " " + look.weatherName
+    : "Living Sky is off — the island uses your chosen theme's fixed sky.";
+  const fx = skyEffectsNow;
+  $("sky-effects").innerHTML = !livingSky
+    ? ""
+    : fx.notes.length
+      ? fx.notes.map((n) => '<span class="sky-note">' + n + "</span>").join("")
+      : '<span class="sky-note calm">Calm weather · normal income</span>';
+  $("sky-pause").textContent = sky.cyclePaused ? "▶ Resume cycle" : "⏸ Pause cycle";
+  $("sky-pause").setAttribute("aria-pressed", String(sky.cyclePaused));
+  $("sky-live").textContent = livingSky ? "Living Sky: On" : "Living Sky: Off";
+  $("sky-live").setAttribute("aria-pressed", String(livingSky));
+  document.querySelectorAll("[data-sky-weather]").forEach((b) => {
+    const id = b.dataset.skyWeather;
+    const active = id === "auto" ? !sky.locked : sky.locked === id;
+    b.classList.toggle("active", active);
+  });
+  $("sky-forecast").textContent = sky.locked
+    ? "Weather held on " + WEATHER[sky.locked].name + ". Switch to Auto for changing fronts."
+    : forecastLabel(sky) + " · Day " + (sky.daysPassed + 1);
+  $("sky-journal").innerHTML =
+    '<span class="sky-label">Sky Journal ' + skyJournal.size + "/" + SKY_JOURNAL.length + "</span>" +
+    '<div class="sky-journal-grid">' +
+    SKY_JOURNAL.map((e) => '<span class="sky-journal-item' + (skyJournal.has(e.id) ? " got" : "") + '" title="' + e.name + '">' + (skyJournal.has(e.id) ? e.icon : "❔") + "</span>").join("") +
+    "</div>";
+}
+
+function setSkyPanel(open) {
+  $("sky-panel").hidden = !open;
+  $("sky-chip").setAttribute("aria-expanded", String(open));
+  updateSkyUI();
+}
+
+function wireSkyControls() {
+  $("sky-chip").addEventListener("click", () => setSkyPanel($("sky-panel").hidden));
+  $("sky-close").addEventListener("click", () => setSkyPanel(false));
+  document.querySelectorAll("[data-sky-time]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (!livingSky) setLivingSky(true);
+      sky.time = Number(b.dataset.skyTime);
+      skyEffectsNow = skyEffects(sky);
+      saveProgress();
+      updateSkyUI();
+    });
+  });
+  document.querySelectorAll("[data-sky-weather]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (!livingSky) setLivingSky(true);
+      lockWeather(sky, b.dataset.skyWeather);
+      skyEffectsNow = skyEffects(sky);
+      saveProgress();
+      updateSkyUI();
+    });
+  });
+  $("sky-pause").addEventListener("click", () => {
+    sky.cyclePaused = !sky.cyclePaused;
+    saveProgress();
+    updateSkyUI();
+  });
+  $("sky-live").addEventListener("click", () => {
+    setLivingSky(!livingSky);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("sky-panel").hidden) setSkyPanel(false);
+  });
+  updateSkyUI();
+}
+
+function setLivingSky(on) {
+  livingSky = !!on;
+  renderer.setSky(livingSky ? sky : null);
+  if (!livingSky) renderer.raiderPace = 1;
+  skyEffectsNow = livingSky ? skyEffects(sky) : { harbor: 1, bounty: 1, raiderPace: 1, notes: [] };
+  saveProgress();
+  updateSkyUI();
+}
+
 // Main animation loop
 let lastFrame = performance.now();
 function loop(now) {
   const dt = (now - lastFrame) / 1000;
   lastFrame = now;
+  stepLivingSky(dt);
   renderer.step(dt);
   renderer.render();
   requestAnimationFrame(loop);
@@ -1307,6 +1479,8 @@ function loop(now) {
 // ---------- Boot ----------
 async function boot() {
   renderer.setTheme(progress.theme || "day");
+  renderer.setSky(livingSky ? sky : null);
+  wireSkyControls();
   try {
     const res = await fetch("./data/showcase.json");
     if (res.ok) showcase = await res.json();

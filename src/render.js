@@ -172,6 +172,8 @@ function easeOutBack(t) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+import { skyLook } from "./skies.js";
+
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -218,6 +220,8 @@ export class WorldRenderer {
     this.onRaiderSunk = null;
     this.onRaiderPillage = null;
     this._lastOrigin = { x: 400, y: 290, tw: 56, th: 28 };
+    this.sky = null;
+    this.raiderPace = 1;
     this._initAmbient();
   }
 
@@ -269,6 +273,14 @@ export class WorldRenderer {
         speed: 0.95 + (i % 5) * 0.18,
       });
     }
+  }
+
+  setSky(sky) {
+    this.sky = sky || null;
+  }
+
+  _look() {
+    return this.sky ? skyLook(this.sky) : null;
   }
 
   setTheme(theme) {
@@ -637,6 +649,16 @@ export class WorldRenderer {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.time += safeDt;
     this.revealAge += safeDt;
+    const livingLook = this._look();
+    if (livingLook && livingLook.rain > 0.04 && !(this.mode === "battle" && this.battle?.state?.bossPhase === 2)) {
+      const sp = 0.8 + livingLook.storm * 0.6;
+      for (const r of this.rainDrops) {
+        r.y += r.speed * sp * safeDt;
+        r.x -= r.speed * (0.15 + livingLook.wind * 0.3) * safeDt;
+        if (r.y > 1.08) { r.y = -0.08; r.x = (r.x + 1.37) % 1; }
+        if (r.x < -0.05) r.x += 1.1;
+      }
+    }
 
     // Smooth camera interpolation
     this.zoom += (this.targetZoom - this.zoom) * Math.min(1, safeDt * 11);
@@ -669,7 +691,7 @@ export class WorldRenderer {
       this.raiderTimer -= safeDt;
       if (this.raiderTimer <= 0) {
         this.spawnRaider();
-        this.raiderTimer = 20 + Math.random() * 9;
+        this.raiderTimer = (20 + Math.random() * 9) / Math.max(0.5, this.raiderPace || 1);
       }
       if (this.cannonCooldown > 0) this.cannonCooldown -= safeDt;
       for (let i = this.raiders.length - 1; i >= 0; i--) {
@@ -782,7 +804,10 @@ export class WorldRenderer {
 
   // Reusable for both live canvas and 1200x630 high-res postcards
   renderToContext(ctx, w, h, opts = {}) {
-    const pal = THEME_PALETTES[this.theme] || THEME_PALETTES.day;
+    const basePal = THEME_PALETTES[this.theme] || THEME_PALETTES.day;
+    const look = this._look();
+    const pal = look ? gradePalette(basePal, look, this.theme) : basePal;
+    this._frameLook = look;
     const horizonY = h * 0.41;
 
     ctx.save();
@@ -813,10 +838,14 @@ export class WorldRenderer {
     // 4. Foreground atmospheric details (birds, snow, particles)
     this._drawForegroundAtmosphere(ctx, w, h, pal, opts);
 
+    // 5. Living Skies: night tint, fog banks, rain, lightning
+    if (look) this._drawLivingWeather(ctx, w, h, horizonY, look);
+
     ctx.restore();
   }
 
   _drawSky(ctx, w, h, horizonY, pal) {
+    const look = this._frameLook;
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 12);
     skyGrad.addColorStop(0, pal.skyTop);
     skyGrad.addColorStop(0.62, pal.skyMid);
@@ -824,11 +853,13 @@ export class WorldRenderer {
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, horizonY + 14);
 
-    // Stars in Neon Night & Arctic Frost
-    if (this.theme === "neon" || this.theme === "frost") {
+    // Stars in Neon Night & Arctic Frost, and whenever the living sky is dark
+    const starBase = this.theme === "neon" ? 0.9 : this.theme === "frost" ? 0.45 : 0;
+    const starAmt = look ? Math.max(starBase * 0.6, look.night * (1 - look.cloud * 0.75) * (1 - look.fog * 0.8)) : starBase;
+    if (starAmt > 0.03) {
       for (const s of this.stars) {
         const twinkle = 0.45 + 0.55 * Math.sin(this.time * 2.1 + s.phase);
-        ctx.fillStyle = "rgba(230, 245, 255," + (twinkle * (this.theme === "neon" ? 0.9 : 0.45)).toFixed(2) + ")";
+        ctx.fillStyle = "rgba(230, 245, 255," + (twinkle * starAmt).toFixed(2) + ")";
         ctx.beginPath();
         ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
         ctx.fill();
@@ -860,8 +891,24 @@ export class WorldRenderer {
     }
 
     // Sun or Crescent Moon
-    const celX = this.theme === "sunset" ? w * 0.74 : w * 0.8;
-    const celY = this.theme === "sunset" ? horizonY - 22 : h * 0.16;
+    let celX = this.theme === "sunset" ? w * 0.74 : w * 0.8;
+    let celY = this.theme === "sunset" ? horizonY - 22 : h * 0.16;
+    let showMoon = this.theme === "neon";
+    let celAlpha = 1;
+    if (look) {
+      const body = celestialPosition(look, w, h, horizonY);
+      celX = body.x;
+      celY = body.y;
+      showMoon = body.moon;
+      celAlpha = body.alpha * (1 - look.cloud * 0.55) * (1 - look.fog * 0.7);
+      this._celX = celX;
+      if (celAlpha <= 0.02) {
+        this._drawSkyClouds(ctx, w, h, pal, look);
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = celAlpha;
+    }
     const glowR = this.theme === "sunset" ? 95 : 68;
     const halo = ctx.createRadialGradient(celX, celY, 6, celX, celY, glowR);
     halo.addColorStop(0, pal.sunGlow);
@@ -871,7 +918,7 @@ export class WorldRenderer {
     ctx.arc(celX, celY, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    if (this.theme === "neon") {
+    if (showMoon) {
       // Crisp Crescent Moon
       ctx.save();
       ctx.fillStyle = pal.sunColor;
@@ -886,12 +933,18 @@ export class WorldRenderer {
     } else {
       ctx.fillStyle = pal.sunColor;
       ctx.beginPath();
-      ctx.arc(celX, celY, this.theme === "sunset" ? 28 : 22, 0, Math.PI * 2);
+      const lowSun = look ? Math.max(0, 1 - Math.max(0, look.elevation) / 0.35) : 0;
+      ctx.arc(celX, celY, (this.theme === "sunset" ? 28 : 22) + lowSun * 9, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (look) ctx.restore();
 
+    this._drawSkyClouds(ctx, w, h, pal, look);
+  }
+
+  _drawSkyClouds(ctx, w, h, pal, look) {
     // Soft sculpted clouds (Daylight & Sunset)
-    if (this.theme === "day" || this.theme === "sunset") {
+    if (this.theme === "day" || this.theme === "sunset" || look) {
       for (const c of this.clouds) {
         const cx = c.x * w;
         const cy = c.y * h;
@@ -899,13 +952,44 @@ export class WorldRenderer {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(s, s);
-        ctx.fillStyle = this.theme === "sunset" ? "rgba(255, 205, 178, 0.42)" : "rgba(255, 255, 255, 0.72)";
+        if (look) {
+          const dark = Math.min(1, look.cloud * 0.7 + look.storm * 0.6);
+          const cr = Math.round(255 - dark * 150 - look.night * 120 * (1 - dark));
+          const cg = Math.round(255 - dark * 140 - look.night * 110 * (1 - dark));
+          const cb = Math.round(255 - dark * 115 - look.night * 80 * (1 - dark));
+          const warm = look.twilight * 0.6;
+          ctx.fillStyle = "rgba(" + Math.round(cr + (255 - cr) * warm * 0.2) + ", " + Math.round(cg - warm * 30) + ", " + Math.round(cb - warm * 60) + ", " + (0.62 + look.cloud * 0.3).toFixed(2) + ")";
+        } else {
+          ctx.fillStyle = this.theme === "sunset" ? "rgba(255, 205, 178, 0.42)" : "rgba(255, 255, 255, 0.72)";
+        }
         ctx.beginPath();
         ctx.ellipse(0, 8, 44, 13, 0, 0, Math.PI * 2);
         ctx.ellipse(-18, 0, 22, 16, 0, 0, Math.PI * 2);
         ctx.ellipse(10, -4, 28, 19, 0, 0, Math.PI * 2);
         ctx.ellipse(30, 4, 18, 12, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+      if (look && look.cloud > 0.45) {
+        // Heavy cloud deck rolling in with rain and storms
+        const cover = (look.cloud - 0.45) / 0.55;
+        ctx.save();
+        const deck = ctx.createLinearGradient(0, 0, 0, h * 0.3);
+        const shade = Math.round(70 - look.storm * 35 - look.night * 30);
+        deck.addColorStop(0, "rgba(" + shade + ", " + (shade + 6) + ", " + (shade + 18) + ", " + (cover * 0.82).toFixed(2) + ")");
+        deck.addColorStop(1, "rgba(" + shade + ", " + (shade + 6) + ", " + (shade + 18) + ", 0)");
+        ctx.fillStyle = deck;
+        ctx.fillRect(0, 0, w, h * 0.3);
+        for (let i = 0; i < 7; i++) {
+          const cx = (((i / 7) + this.time * (0.006 + look.wind * 0.012)) % 1.2 - 0.1) * w;
+          const cy = h * (0.05 + (i % 3) * 0.05);
+          const rr = w * (0.09 + (i % 3) * 0.03);
+          ctx.fillStyle = "rgba(" + (shade - 10) + ", " + (shade - 4) + ", " + (shade + 8) + ", " + (cover * 0.55).toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rr, rr * 0.32, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + rr * 0.5, cy + rr * 0.08, rr * 0.6, rr * 0.26, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -928,7 +1012,9 @@ export class WorldRenderer {
     ctx.fillRect(0, horizonY - 10, w, 36);
 
     // Shimmering specular sun/moon reflection column on water
-    const celX = this.theme === "sunset" ? w * 0.74 : w * 0.8;
+    const celX = this._frameLook && this._celX != null ? this._celX : this.theme === "sunset" ? w * 0.74 : w * 0.8;
+    ctx.save();
+    if (this._frameLook) ctx.globalAlpha = Math.max(0.15, 1 - this._frameLook.cloud * 0.7);
     ctx.fillStyle = pal.shimmer;
     for (let i = 0; i < 16; i++) {
       const t = i / 16;
@@ -940,6 +1026,7 @@ export class WorldRenderer {
       ctx.roundRect(celX + waveX - segW * 0.5, y, segW, 2.2 + t * 1.6, 2);
       ctx.fill();
     }
+    ctx.restore();
 
     // Gentle layered ocean swells
     ctx.lineWidth = 1.25;
@@ -2881,10 +2968,111 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  _drawLivingWeather(ctx, w, h, horizonY, look) {
+    const bossStorm = this.mode === "battle" && this.battle?.state?.bossPhase === 2;
+
+    // Night tint over the whole scene (kept light so the island stays readable)
+    if (look.night > 0.02) {
+      ctx.fillStyle = "rgba(6, 12, 44, " + (look.night * 0.22).toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Warm sunset wash
+    if (look.twilight > 0.05 && look.night < 0.9) {
+      ctx.fillStyle = "rgba(255, 120, 60, " + (look.twilight * 0.1 * (1 - look.cloud * 0.6)).toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Overcast gloom
+    const gloom = Math.max(0, look.cloud - 0.4) * 0.14 + look.storm * 0.1;
+    if (gloom > 0.01) {
+      ctx.fillStyle = "rgba(20, 28, 46, " + gloom.toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Rain streaks (skip when boss storm already draws its own)
+    if (look.rain > 0.04 && !bossStorm) {
+      const slant = 0.18 + look.wind * 0.35;
+      ctx.save();
+      ctx.strokeStyle = "rgba(200, 228, 255, " + (0.18 + look.rain * 0.32).toFixed(2) + ")";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      const count = Math.floor(this.rainDrops.length * Math.min(1, look.rain * 1.2));
+      for (let i = 0; i < count; i++) {
+        const r = this.rainDrops[i];
+        const rx = r.x * w;
+        const ry = r.y * h;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - r.len * slant, ry + r.len * (0.8 + look.storm * 0.5));
+      }
+      ctx.stroke();
+      // Splashes on the sea
+      ctx.strokeStyle = "rgba(215, 240, 255, " + (look.rain * 0.35).toFixed(2) + ")";
+      for (let i = 0; i < count; i += 3) {
+        const r = this.rainDrops[(i + 7) % this.rainDrops.length];
+        const sx = ((r.x + r.y * 0.7) % 1) * w;
+        const sy = horizonY + 10 + ((r.y * 1.9 + i * 0.13) % 1) * (h - horizonY - 16);
+        const rr = 2 + ((this.time * 3 + i) % 1) * 5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rr, rr * 0.35, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Sea fog banks drifting across the horizon and foreground
+    if (look.fog > 0.03) {
+      ctx.save();
+      for (let band = 0; band < 4; band++) {
+        const by = horizonY - 30 + band * (h - horizonY) * 0.28;
+        const drift = Math.sin(this.time * 0.25 + band * 1.7) * w * 0.08;
+        const g = ctx.createLinearGradient(0, by - 40, 0, by + 50);
+        const a = look.fog * (band === 0 ? 0.5 : 0.24);
+        g.addColorStop(0, "rgba(214, 226, 236, 0)");
+        g.addColorStop(0.5, "rgba(214, 226, 236, " + a.toFixed(3) + ")");
+        g.addColorStop(1, "rgba(214, 226, 236, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(drift - 20, by - 40, w + 40, 90);
+      }
+      ctx.fillStyle = "rgba(206, 220, 232, " + (look.fog * 0.12).toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Lightning: sky flash + jagged bolt
+    if (look.lightning > 0.03 && !bossStorm) {
+      ctx.save();
+      ctx.fillStyle = "rgba(225, 232, 255, " + (look.lightning * 0.42).toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+      if (look.lightning > 0.35) {
+        let bx = look.lightningX * w;
+        let by = 0;
+        ctx.strokeStyle = "rgba(240, 244, 255, " + Math.min(1, look.lightning * 1.2).toFixed(2) + ")";
+        ctx.lineWidth = 3.4;
+        ctx.shadowColor = "#bcd4ff";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        const segs = 7;
+        for (let i = 1; i <= segs; i++) {
+          by = (horizonY * 0.95 * i) / segs;
+          bx += Math.sin(i * 12.9898 + look.lightningX * 78.233) * 22;
+          ctx.lineTo(bx, by);
+          if (i === 3) {
+            ctx.lineTo(bx + 26, by + 22);
+            ctx.moveTo(bx, by);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   _drawForegroundAtmosphere(ctx, w, h, pal, opts) {
     // Soaring seagulls in Daylight & Sunset
-    if (this.theme === "day" || this.theme === "sunset") {
-      ctx.strokeStyle = this.theme === "sunset" ? "rgba(60, 24, 42, 0.65)" : "rgba(255, 255, 255, 0.85)";
+    const lk = this._frameLook;
+    const birdsOk = (this.theme === "day" || this.theme === "sunset") && !(lk && (lk.rain > 0.35 || lk.night > 0.6));
+    if (birdsOk) {
+      ctx.strokeStyle = this.theme === "sunset" || (lk && lk.twilight > 0.45) ? "rgba(60, 24, 42, 0.65)" : "rgba(255, 255, 255, 0.85)";
       ctx.lineWidth = 1.6;
       for (const b of this.birds) {
         const bx = w * 0.5 + Math.cos(b.angle) * w * b.radius;
@@ -2934,4 +3122,101 @@ export class WorldRenderer {
       }
     }
   }
+}
+
+// ---------- Living Skies palette grading ----------
+function parseColor(c) {
+  if (typeof c !== "string") return null;
+  if (c[0] === "#") {
+    const hex = c.length === 4 ? c.slice(1).split("").map((x) => x + x).join("") : c.slice(1);
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16), 1];
+  }
+  const m = c.match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const p = m[1].split(",").map((x) => parseFloat(x));
+  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+}
+
+function fmtColor(rgba) {
+  const [r, g, b, a] = rgba;
+  const R = Math.round(clamp(r, 0, 255)), G = Math.round(clamp(g, 0, 255)), B = Math.round(clamp(b, 0, 255));
+  return a >= 0.999 ? "rgb(" + R + ", " + G + ", " + B + ")" : "rgba(" + R + ", " + G + ", " + B + ", " + a.toFixed(3) + ")";
+}
+
+function mixColors(a, b, t) {
+  const pa = parseColor(a), pb = parseColor(b);
+  if (!pa || !pb) return a;
+  return fmtColor([0, 1, 2, 3].map((i) => pa[i] + (pb[i] - pa[i]) * t));
+}
+
+function scaleColor(a, k, add = 0) {
+  const p = parseColor(a);
+  if (!p) return a;
+  return fmtColor([p[0] * k + add, p[1] * k + add, p[2] * k + add, p[3]]);
+}
+
+const SKY_KEYS = ["skyTop", "skyMid", "skyHorizon", "seaTop", "seaMid", "seaDeep", "sunColor", "sunGlow", "shimmer", "foam"];
+const LAND_KEYS = [
+  "grassTop", "grassLeft", "grassRight", "sandTop", "sandLeft", "sandRight", "stoneTop", "stoneLeft", "stoneRight",
+  "cliffLeft", "cliffRight", "marbleTop", "marbleLeft", "marbleRight", "obsidianTop", "obsidianLeft", "obsidianRight",
+  "roofTerracotta", "roofTeal",
+];
+
+// Blend the chosen theme toward sunset / night palettes by sun position, then dull it under clouds.
+export function gradePalette(base, look, theme) {
+  const out = { ...base };
+  const sunsetPal = THEME_PALETTES.sunset;
+  const nightPal = THEME_PALETTES.neon;
+  const nightBias = theme === "neon" ? 0 : look.night;
+  const sunsetBias = theme === "neon" || theme === "frost" ? look.twilight * 0.35 : Math.min(1, look.twilight * 0.95 + look.golden * 0.45);
+  for (const k of SKY_KEYS) {
+    if (!out[k]) continue;
+    if (sunsetBias > 0.01) out[k] = mixColors(out[k], sunsetPal[k] || out[k], sunsetBias);
+    if (nightBias > 0.01) out[k] = mixColors(out[k], nightPal[k] || out[k], nightBias);
+  }
+  for (const k of LAND_KEYS) {
+    if (!out[k]) continue;
+    if (sunsetBias > 0.01) out[k] = mixColors(out[k], sunsetPal[k] || out[k], sunsetBias * 0.7);
+    if (nightBias > 0.01) out[k] = mixColors(out[k], nightPal[k] || out[k], nightBias * 0.8);
+  }
+  const dull = Math.min(0.5, look.cloud * 0.18 + look.storm * 0.2 + look.fog * 0.2);
+  if (dull > 0.01) {
+    for (const k of SKY_KEYS.concat(LAND_KEYS)) {
+      if (out[k]) out[k] = mixColors(out[k], "#6d7a8c", dull);
+    }
+  }
+  if (look.lightning > 0.05) {
+    for (const k of SKY_KEYS) if (out[k]) out[k] = scaleColor(out[k], 1, look.lightning * 40);
+  }
+  // Windows glow warmer at night
+  if (look.night > 0.3) {
+    out.windowLit = mixColors(out.windowLit, "#ffd98a", look.night * 0.8);
+    out.windowGlow = "rgba(255, 205, 110, " + (0.25 + look.night * 0.5).toFixed(2) + ")";
+  }
+  return out;
+}
+
+export function celestialPosition(look, w, h, horizonY) {
+  const t = look.time;
+  // Day arc from t=0.25 (left horizon) to t=0.75 (right horizon)
+  const dayFrac = (t - 0.25) / 0.5;
+  const isDay = dayFrac >= -0.04 && dayFrac <= 1.04;
+  if (isDay) {
+    const f = clamp(dayFrac, -0.04, 1.04);
+    return {
+      x: w * (0.08 + f * 0.84),
+      y: horizonY + 10 - Math.sin(f * Math.PI) * (horizonY - h * 0.1 + 10),
+      moon: false,
+      alpha: 1,
+    };
+  }
+  // Night arc for the moon: from t=0.75 to t=1.25
+  let nf = t >= 0.75 ? (t - 0.75) / 0.5 : (t + 0.25) / 0.5;
+  nf = clamp(nf, 0, 1);
+  return {
+    x: w * (0.08 + nf * 0.84),
+    y: horizonY + 10 - Math.sin(nf * Math.PI) * (horizonY - h * 0.1 + 10),
+    moon: true,
+    alpha: 1,
+  };
 }

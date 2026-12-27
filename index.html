@@ -55,6 +55,46 @@
           <span class="mono" id="stage-addr"></span>
         </div>
 
+        <!-- Living Skies: day/night clock, weather and sky controls -->
+        <div class="sky-widget" id="sky-widget">
+          <button class="sky-chip" id="sky-chip" aria-expanded="false" aria-controls="sky-panel" title="Living Skies — day/night cycle and weather">
+            <span id="sky-chip-icon">☀️</span>
+            <span id="sky-chip-clock">07:12</span>
+            <span class="sky-chip-sep">·</span>
+            <span id="sky-chip-weather">Clear</span>
+          </button>
+          <div class="sky-panel" id="sky-panel" hidden>
+            <div class="sky-panel-head">
+              <strong>Living Skies</strong>
+              <button class="sky-close" id="sky-close" aria-label="Close sky controls">×</button>
+            </div>
+            <div class="sky-now" id="sky-now"></div>
+            <div class="sky-effects" id="sky-effects"></div>
+            <div class="sky-label">Time of day</div>
+            <div class="sky-row" id="sky-time-row">
+              <button class="btn small" data-sky-time="0.23">🌅 Dawn</button>
+              <button class="btn small" data-sky-time="0.42">☀️ Noon</button>
+              <button class="btn small" data-sky-time="0.70">🌆 Sunset</button>
+              <button class="btn small" data-sky-time="0.95">🌙 Night</button>
+            </div>
+            <div class="sky-row">
+              <button class="btn small" id="sky-pause" aria-pressed="false">⏸ Pause cycle</button>
+              <button class="btn small" id="sky-live" aria-pressed="true">Living Sky: On</button>
+            </div>
+            <div class="sky-label">Weather</div>
+            <div class="sky-row" id="sky-weather-row">
+              <button class="btn small" data-sky-weather="auto">Auto</button>
+              <button class="btn small" data-sky-weather="clear">☀️ Clear</button>
+              <button class="btn small" data-sky-weather="cloudy">⛅ Cloudy</button>
+              <button class="btn small" data-sky-weather="rain">🌧️ Rain</button>
+              <button class="btn small" data-sky-weather="storm">⛈️ Storm</button>
+              <button class="btn small" data-sky-weather="fog">🌫️ Fog</button>
+            </div>
+            <p class="sky-foot" id="sky-forecast"></p>
+            <div class="sky-journal" id="sky-journal"></div>
+          </div>
+        </div>
+
         <!-- Floating Harbor Income Collector -->
         <button class="collect-float" id="collect-gold-btn" hidden>
           <span>🪙 Collect</span>
