@@ -4,7 +4,7 @@ import {
   calculateBallisticArc,
   checkCircleHit,
   computeStarRating,
-} from "./core.js?v=13";
+} from "./core.js?v=14";
 import {
   applyWeatherPalette,
   createAbyssalHazardMesh,
@@ -14,9 +14,9 @@ import {
   createSkySystem,
   createWarshipMesh,
   updateOceanWaves,
-} from "./meshes.js?v=13";
-import { installBossFight } from "./bossfight.js?v=13";
-import { computeBossStarRating } from "./boss.js?v=13";
+} from "./meshes.js?v=14";
+import { installBossFight } from "./bossfight.js?v=14";
+import { computeBossStarRating } from "./boss.js?v=14";
 
 const WORLD_BOUND = 230;
 const WATER_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -1492,12 +1492,12 @@ export class NavalGame3D {
       const dx = b.x - p.x;
       const dz = b.z - p.z;
       const sep = Math.hypot(dx, dz);
-      const pull = Math.min(isPortrait ? 0.62 : 0.3, sep / (isPortrait ? 220 : 420));
+      const pull = Math.min(isPortrait ? 0.34 : 0.3, sep / (isPortrait ? 320 : 420));
       const ox = p.x / outLen;
       const oz = p.z / outLen;
       this.camera.position.x += ox * pull * 34;
       this.camera.position.z += oz * pull * 34;
-      this.camera.position.y += pull * (isPortrait ? 22 : 14);
+      this.camera.position.y += pull * (isPortrait ? 12 : 14);
       lookX = p.x * 0.5 + b.x * 0.5;
       lookZ = p.z * 0.5 + b.z * 0.5;
     }

@@ -1,6 +1,6 @@
 // Wallet World 3D — Application Controller & HUD Wiring
-import { loadCity } from "./chain.js?v=13";
-import { SoundEngine } from "./audio.js?v=13";
+import { loadCity } from "./chain.js?v=14";
+import { SoundEngine } from "./audio.js?v=14";
 import {
   CAMPAIGN_STAGES,
   HELIN_WALLET,
@@ -16,8 +16,8 @@ import {
   normalizeSaveState,
   shortAddress,
   upgradeCost,
-} from "./core.js?v=13";
-import { NavalGame3D } from "./game3d.js?v=13";
+} from "./core.js?v=14";
+import { NavalGame3D } from "./game3d.js?v=14";
 
 const $ = (id) => document.getElementById(id);
 

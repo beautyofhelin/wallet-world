@@ -1,6 +1,6 @@
 // Multi-phase whale boss fight: flagship arrival, 3 escalating phases, telegraphed attacks, cinematics.
 import * as THREE from "../vendor/three.module.min.js";
-import { checkCircleHit, mulberry32 } from "./core.js?v=13";
+import { checkCircleHit, mulberry32 } from "./core.js?v=14";
 import {
   BOSS_PHASES,
   buildBossProfile,
@@ -11,14 +11,14 @@ import {
   pointInLane,
   spiralSalvo,
   steerHoming,
-} from "./boss.js?v=13";
+} from "./boss.js?v=14";
 import {
   createBossFlagshipMesh,
   createLaneTelegraph,
   createShieldBeam,
   createShieldGeneratorMesh,
-} from "./bossmesh.js?v=13";
-import { createWorldHpBar } from "./meshes.js?v=13";
+} from "./bossmesh.js?v=14";
+import { createWorldHpBar } from "./meshes.js?v=14";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -227,14 +227,14 @@ export function installBossFight(NavalGame3D) {
     if (diff < -Math.PI) diff += Math.PI * 2;
     b.heading += diff * Math.min(1, dt * 1.5);
 
-    b.mesh.position.set(b.x, 0.4 + Math.sin(this.time * 1.3) * 0.35, b.z);
+    b.mesh.position.set(b.x, Math.min(0.45, 0.25 + Math.sin(this.time * 1.3) * 0.2), b.z);
     b.mesh.rotation.y = b.heading;
     b.mesh.rotation.z = Math.sin(this.time * 0.9) * 0.025;
 
     const ud = b.mesh.userData;
     if (ud.corePivot) {
       ud.corePivot.rotation.y += dt * (b.phase === 3 ? 2.4 : 1.1);
-      ud.coreRing.rotation.x += dt * 0.8;
+      ud.coreRing.rotation.z += dt * 0.8;
       ud.coreRing2.rotation.y -= dt * 0.6;
     }
     if (ud.banner) ud.banner.rotation.y = Math.PI / 2 + Math.sin(this.time * 6) * 0.2;
@@ -342,6 +342,8 @@ export function installBossFight(NavalGame3D) {
       L.elapsed += dt;
       const ratio = Math.min(1, L.elapsed / L.delay);
       const sweep = L.mesh.userData.sweep;
+      if (L.mesh.userData.mat) L.mesh.userData.mat.uniforms.uTime.value = L.elapsed;
+      if (L.mesh.userData.curtainMat) L.mesh.userData.curtainMat.uniforms.uTime.value = L.elapsed;
       sweep.scale.y = Math.max(0.02, ratio);
       L.mesh.userData.fill.opacity = 0.16 + ratio * 0.22;
       if (ratio > 0.75) {
@@ -769,21 +771,23 @@ export function installBossFight(NavalGame3D) {
     let look = new THREE.Vector3(b.x, 8, b.z);
     if (c.kind === "arrival") {
       // Start low at the waterline on the seaward side as the hull breaks the surface, then crane up and around to a broadside view
+      // High three-quarter view looking down onto the sea, so the horizon stays well above
+      // the flagship and the hull is always framed against open water, never against the sky.
       const ang = side + 1.25 - ease * 0.95;
-      const dist = (62 + ease * 30) * fit;
-      const hgt = 5 + ease * 24 + (1 - (b.rise || 0)) * 2;
+      const dist = (96 + ease * 46) * fit;
+      const hgt = 40 + ease * 22 + (1 - (b.rise || 0)) * 10;
       pos = new THREE.Vector3(b.x + Math.sin(ang) * dist, hgt, b.z + Math.cos(ang) * dist);
-      look = new THREE.Vector3(b.x, 4 + (b.rise || 0) * 7, b.z);
+      look = new THREE.Vector3(b.x, 1 + (b.rise || 0) * 3, b.z);
     } else if (c.kind === "defeat") {
       const ang = side + 0.7 + ease * 0.9;
-      const dist = (70 + ease * 18) * fit;
-      pos = new THREE.Vector3(b.x + Math.sin(ang) * dist, 20 + ease * 14, b.z + Math.cos(ang) * dist);
-      look = new THREE.Vector3(b.x, 6, b.z);
+      const dist = (78 + ease * 22) * fit;
+      pos = new THREE.Vector3(b.x + Math.sin(ang) * dist, 46 + ease * 16, b.z + Math.cos(ang) * dist);
+      look = new THREE.Vector3(b.x, 2, b.z);
     } else {
       const ang = side + (c.phase === 3 ? -1.1 : 1.0) + ease * (c.phase === 3 ? 0.9 : -0.8);
       const dist = (portrait ? 118 : 84) - ease * 8;
-      pos = new THREE.Vector3(b.x + Math.sin(ang) * dist, 16 + ease * 16, b.z + Math.cos(ang) * dist);
-      look = new THREE.Vector3(b.x, 9, b.z);
+      pos = new THREE.Vector3(b.x + Math.sin(ang) * dist, 44 + ease * 16, b.z + Math.cos(ang) * dist);
+      look = new THREE.Vector3(b.x, 3, b.z);
     }
     if (!c.snapped) {
       c.snapped = true;
