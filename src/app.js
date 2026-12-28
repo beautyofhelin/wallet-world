@@ -753,13 +753,13 @@ function updateObjectiveNudge() {
   if (totalLv === 0) {
     el.innerHTML = "Next goal: Open <strong>Build</strong> to place your first <strong>Cannon Battery</strong> (auto-fires at red raiders!) or <strong>Trade Harbor</strong> (passive Gold!).";
   } else if (s1 === 0) {
-    el.innerHTML = "Next goal: Open <strong>Campaign</strong> and launch <strong>Stage 1: Percolator Outpost</strong> to earn your first Victory &amp; Boss Bounty!";
+    el.innerHTML = "Next goal: Open <strong>Campaign</strong> and launch <strong>Stage 1: Kyle Samani</strong> to earn your first Victory &amp; Boss Bounty!";
   } else if (rank.level < 3) {
     el.innerHTML = "Next goal: Push to <strong>Commander Lv 3 (300 XP)</strong> to unlock the <strong>Solar Orbital Ultimate [4]</strong> &amp; Lv 4 structures!";
   } else if (s5 === 0) {
-    el.innerHTML = "Next goal: Upgrade Cannon &amp; Bastion to Lv 4+ and challenge <strong>Stage 5: toly.sol Whale Palace</strong>!";
+    el.innerHTML = "Next goal: Upgrade Cannon &amp; Bastion to Lv 4+ and challenge <strong>Stage 5: Wintermute Bot</strong>!";
   } else if (s6 === 0) {
-    el.innerHTML = "Final goal: Max your fortress and conquer <strong>Stage 6: Jupiter v6 Titan Citadel</strong>!";
+    el.innerHTML = "Final goal: Max your fortress and conquer <strong>Stage 6: MEXC</strong>!";
   } else {
     el.innerHTML = "Solana Conqueror! Raid any custom wallet in <strong>Raid &amp; Explore</strong> or download your upgraded <strong>Postcard</strong>!";
   }

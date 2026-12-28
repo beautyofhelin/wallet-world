@@ -3887,6 +3887,9 @@ export class WorldRenderer {
       }
     }
 
+    const targetLabelBoxes = [];
+    const drawTargetLabels = [];
+
     // Draw clickable Weak-Point Reticles on enemy island
     for (const wp of this.battleTargets) {
       const wx = bx + wp.ox * tw * 1.45;
@@ -3923,17 +3926,10 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(wx, wy, 3.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = "900 10px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(12, 16, 32, 0.9)";
-      ctx.beginPath();
-      ctx.roundRect(wx - 50, wy - r - 22, 100, 17, 6);
-      ctx.fill();
-      ctx.strokeStyle = "#ffe066";
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-      ctx.fillStyle = "#ffe880";
-      ctx.fillText("TARGET LOCK · 1.75×", wx, wy - r - 10);
+      const labelY = wy - r * 1.25 - 46;
+      drawTargetLabels.push({ wx, labelY });
+      const clampedX = Math.max(54, Math.min(w - 54, wx));
+      targetLabelBoxes.push({ x: clampedX - 50, y: labelY, w: 100, h: 17 });
       ctx.restore();
     }
 
@@ -3979,18 +3975,91 @@ export class WorldRenderer {
       ctx.fill();
       ctx.font = "900 10px system-ui, sans-serif";
       ctx.textAlign = "center";
+      let labelTop = dy - ringR - 17;
+      let labelX = dx;
+      for (const b of targetLabelBoxes) {
+        const nearX = labelX + 36 > b.x && labelX - 36 < b.x + b.w;
+        if (nearX && labelTop + 16 > b.y - 2 && labelTop < b.y + b.h + 2) {
+          labelTop = b.y - 19;
+        }
+      }
+      ctx.restore();
+      dr._body = { x: dx, y: dy, r: ringR + 8 };
+      dr._label = { x: labelX, y: labelTop };
+    }
+
+
+    for (const lab of drawTargetLabels) {
+      let lx = Math.max(54, Math.min(w - 54, lab.wx));
+      let ly = lab.labelY;
+      const hitDrone = () => this.battleDrones.some((dr) => {
+        if (!dr._body) return false;
+        const cx = Math.max(lx - 50, Math.min(dr._body.x, lx + 50));
+        const cy = Math.max(ly, Math.min(dr._body.y, ly + 17));
+        const dx = dr._body.x - cx;
+        const dy = dr._body.y - cy;
+        return dx * dx + dy * dy < dr._body.r * dr._body.r;
+      });
+      let guard = 0;
+      while (hitDrone() && guard < 5) { ly -= 18; guard++; }
+      ctx.save();
+      ctx.font = "900 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(12, 16, 32, 0.92)";
+      ctx.beginPath();
+      ctx.roundRect(lx - 50, ly, 100, 17, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe880";
+      ctx.fillText("TARGET LOCK · 1.75×", lx, ly + 12);
+      ctx.restore();
+      lab._final = { x: lx - 50, y: ly, w: 100, h: 17 };
+    }
+    for (const dr of this.battleDrones) {
+      if (!dr._label) continue;
+      const body = dr._body;
+      const candidates = [
+        { x: body.x, y: body.y - body.r - 18 },
+        { x: body.x + body.r + 40, y: body.y - 8 },
+        { x: body.x - body.r - 40, y: body.y - 8 },
+        { x: body.x, y: body.y + body.r + 4 },
+        { x: body.x + body.r + 40, y: body.y - body.r - 18 },
+        { x: body.x - body.r - 40, y: body.y - body.r - 18 },
+      ];
+      const hits = (x, y) => {
+        const box = { x: x - 34, y, w: 68, h: 15 };
+        if (box.x < 4 || box.x + box.w > w - 4 || box.y < 4 || box.y + box.h > h - 4) return true;
+        const cx = Math.max(box.x, Math.min(body.x, box.x + box.w));
+        const cy = Math.max(box.y, Math.min(body.y, box.y + box.h));
+        if ((body.x - cx) ** 2 + (body.y - cy) ** 2 < (body.r + 2) ** 2) return true;
+        for (const lab of drawTargetLabels) {
+          const b = lab._final;
+          if (!b) continue;
+          if (box.x < b.x + b.w + 3 && box.x + box.w > b.x - 3 && box.y < b.y + b.h + 3 && box.y + box.h > b.y - 3) return true;
+        }
+        return false;
+      };
+      let labelX = candidates[0].x;
+      let labelTop = candidates[0].y;
+      for (const cnd of candidates) {
+        if (!hits(cnd.x, cnd.y)) { labelX = cnd.x; labelTop = cnd.y; break; }
+      }
+      ctx.save();
+      ctx.font = "900 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
       ctx.fillStyle = "rgba(8, 16, 32, 0.9)";
       ctx.beginPath();
-      ctx.roundRect(dx - 34, dy - ringR - 17, 68, 15, 5);
+      ctx.roundRect(labelX - 34, labelTop, 68, 15, 5);
       ctx.fill();
       ctx.strokeStyle = "#70f8ff";
       ctx.lineWidth = 1.1;
       ctx.stroke();
       ctx.fillStyle = "#8cf8ff";
-      ctx.fillText("TAP +12 ⚡", dx, dy - ringR - 6);
+      ctx.fillText("TAP +12 ⚡", labelX, labelTop + 11);
       ctx.restore();
     }
-
     // Slanted storm rain streaks in Boss Phase 2
     if (state?.bossPhase === 2) {
       ctx.save();

@@ -34,8 +34,8 @@ test("address validation accepts real 32-byte addresses and rejects junk", () =>
   assert.equal(isValidAddress("0OIl11111111111111111111111111111111"), false);
 });
 
-test("showcase file has six verified cities with slots and timestamps", () => {
-  assert.equal(showcase.cities.length, 6);
+test("showcase file has Helen plus the 12 campaign wallets, all real system wallets", () => {
+  assert.equal(showcase.cities.length, 13);
   for (const c of showcase.cities) {
     assert.ok(isValidAddress(c.address));
     assert.ok(c.slot > 0);
@@ -46,18 +46,19 @@ test("showcase file has six verified cities with slots and timestamps", () => {
 test("metrics come straight from the snapshot", () => {
   const helin = byId("helin");
   const m = computeMetrics(helin);
-  assert.equal(m.txCount, 82);
-  assert.equal(m.ok + m.failed, 82);
-  assert.ok(m.sol > 80 && m.sol < 85);
+  assert.equal(m.txCount, 100);
+  assert.equal(m.ok + m.failed, 100);
+  assert.ok(m.sol > 0.05 && m.sol < 1);
   assert.equal(m.accountKind, "wallet");
   assert.equal(m.archetype.id, "defi-citadel");
 });
 
 test("all 5 on-chain archetypes classify distinctly and honestly", () => {
-  assert.equal(computeMetrics(byId("percolator")).archetype.id, "castaway-raft");
+  const walletAccount = { exists: true, owner: "11111111111111111111111111111111", executable: false, space: 0 };
+  assert.equal(computeMetrics({ lamports: 10_000_000, account: walletAccount, signatures: [] }).archetype.id, "castaway-raft");
   assert.equal(computeMetrics(byId("helin")).archetype.id, "defi-citadel");
-  assert.equal(computeMetrics(byId("toly")).archetype.id, "whale-palace");
-  assert.equal(computeMetrics(byId("jupiter")).archetype.id, "program-titan");
+  assert.equal(computeMetrics(byId("binance3")).archetype.id, "whale-palace");
+  assert.equal(computeMetrics({ lamports: 1_000_000_000, account: { exists: true, owner: "BPFLoaderUpgradeab1e11111111111111111111111", executable: true, space: 36 }, signatures: [] }).archetype.id, "program-titan");
   const villageSnap = {
     lamports: 2_500_000_000,
     account: { exists: true, owner: "11111111111111111111111111111111", executable: false, space: 0 },
@@ -92,9 +93,9 @@ test("island generation is deterministic and places player structures on valid l
 
 test("different addresses get different coastlines or layouts", () => {
   const mA = computeMetrics(byId("helin"));
-  const mB = computeMetrics(byId("toly"));
+  const mB = computeMetrics(byId("binance3"));
   const iA = generateIsland(byId("helin").address, mA);
-  const iB = generateIsland(byId("toly").address, mB);
+  const iB = generateIsland(byId("binance3").address, mB);
   assert.notEqual(iA.seed, iB.seed);
   assert.notEqual(iA.size, iB.size);
 });
@@ -136,7 +137,7 @@ test("badges unlock from gameplay and campaign progress (10 badges total)", () =
   ws.buildings.cannon = 1;
   ws.campaignStars["stage-5"] = 2;
   ws.campaignStars["stage-6"] = 3;
-  const res = evaluateBadges(p, computeMetrics(byId("helin")), ws);
+  const res = evaluateBadges(p, computeMetrics(byId("raj")), ws);
   assert.equal(res.badges.length, 10);
 });
 
@@ -151,10 +152,10 @@ test("matchupKey normalizes order", () => {
   assert.equal(matchupKey("A", "B"), matchupKey("B", "A"));
 });
 
-test("whale boss scaling: fresh Lv 1 player gets crushed by toly.sol & Jupiter v6, maxed Lv 5 fortress can win", () => {
+test("whale boss scaling: fresh Lv 1 player gets crushed by Stage 5 & Stage 6 bosses, maxed Lv 5 fortress can win", () => {
   const helin = byId("helin");
-  const toly = byId("toly");
-  const jup = byId("jupiter");
+  const toly = byId("binance3");
+  const jup = byId("cryptocom");
   const helinCity = { address: helin.address, label: helin.label, metrics: computeMetrics(helin) };
   const tolyCity = { address: toly.address, label: toly.label, metrics: computeMetrics(toly) };
   const jupCity = { address: jup.address, label: jup.label, metrics: computeMetrics(jup) };
@@ -162,7 +163,8 @@ test("whale boss scaling: fresh Lv 1 player gets crushed by toly.sol & Jupiter v
   const stage5 = CAMPAIGN_STAGES[4];
   const stage6 = CAMPAIGN_STAGES[5];
   assert.equal(raidDifficultyFor(tolyCity.metrics).label, "RAID BOSS");
-  assert.equal(raidDifficultyFor(jupCity.metrics).label, "FINAL BOSS");
+  assert.equal(raidDifficultyFor(jupCity.metrics).label, "RAID BOSS");
+  assert.equal(stage6.difficulty, "FINAL BOSS · Stage 6");
 
   // Fresh Lv 1 player with 0 buildings MUST lose to toly.sol Stage 5!
   const lv1Result = simulateBattle(helinCity, tolyCity, {
@@ -194,7 +196,7 @@ test("whale boss scaling: fresh Lv 1 player gets crushed by toly.sol & Jupiter v
 
 test("tactical combat: telegraphing + Perfect Block refunds +25 energy and Solar Orbital Ult requires Lv 3", () => {
   const helin = byId("helin");
-  const perc = byId("percolator");
+  const perc = byId("mert");
   const cityA = { address: helin.address, label: helin.label, metrics: computeMetrics(helin) };
   const cityB = { address: perc.address, label: perc.label, metrics: computeMetrics(perc) };
 
@@ -226,7 +228,7 @@ test("tactical combat: telegraphing + Perfect Block refunds +25 energy and Solar
 
 test("battles are deterministic for the same pair of snapshots", () => {
   const cityA = { address: byId("helin").address, label: "A", metrics: computeMetrics(byId("helin")) };
-  const cityB = { address: byId("percolator").address, label: "B", metrics: computeMetrics(byId("percolator")) };
+  const cityB = { address: byId("mert").address, label: "B", metrics: computeMetrics(byId("mert")) };
   const r1 = simulateBattle(cityA, cityB);
   const r2 = simulateBattle(cityA, cityB);
   assert.equal(r1.winner, r2.winner);
@@ -259,7 +261,7 @@ test("naval fleet warships scale combat power and fire fleet_volley in battle", 
   assert.equal(SHIP_DEFS.dreadnought.minRank, 3);
 
   const helin = byId("helin");
-  const perc = byId("percolator");
+  const perc = byId("mert");
   const mA = computeMetrics(helin);
   const mB = computeMetrics(perc);
   const baseStats = combatStats(mA, { cannon: 2, bastion: 2, harbor: 1, spire: 1, vault: 1 }, { xp: 400 });
@@ -316,7 +318,7 @@ test("commander skill tree earns SP from levels & stars and applies all 9 perks"
   assert.equal(xpMultiplier({ fast_learner: true }), 1.25);
 
   // Master Tactician + Auto-Repair Drones in live battle
-  const toly = byId("toly");
+  const toly = byId("binance3");
   const st = createBattleState(
     { address: helin.address, label: "Helin", metrics: mA },
     { address: toly.address, label: "Toly", metrics: computeMetrics(toly) },
@@ -342,10 +344,10 @@ test("commander skill tree earns SP from levels & stars and applies all 9 perks"
 
 test("boss Phase 2 enrage triggers below 50% HP and unleashes telegraphed double-barrages", () => {
   const helin = byId("helin");
-  const toly = byId("toly");
+  const toly = byId("binance3");
   const stage5 = CAMPAIGN_STAGES[4];
-  assert.equal(stage5.phase2Name, "TOLY'S OVERDRIVE!");
-  assert.equal(CAMPAIGN_STAGES[5].phase2Name, "JUPITER HYPER-SWAP BARRAGE!");
+  assert.equal(stage5.phase2Name, "WINTERMUTE QUOTE OVERDRIVE!");
+  assert.equal(CAMPAIGN_STAGES[5].phase2Name, "MEXC ORDER BOOK STORM!");
 
   const st = createBattleState(
     { address: helin.address, label: "Helin", metrics: computeMetrics(helin) },
@@ -456,8 +458,8 @@ test("v6 12-stage campaign spans 2 sea sectors with valid Solana addresses and c
   const s2 = getCampaignChartData(ws, 2600, 2);
   assert.equal(s1.nodes.length, 6);
   assert.equal(s2.nodes.length, 6);
-  assert.equal(s2.nodes[0].name, "Raydium Reef");
-  assert.equal(s2.nodes[5].name, "Genesis Validator Throne");
+  assert.equal(s2.nodes[0].name, "Bybit Hot Wallet");
+  assert.equal(s2.nodes[5].name, "Binance 3");
   assert.equal(s2.allTotalStars, 5);
   assert.equal(s2.maxStars, 36);
 });
@@ -505,4 +507,33 @@ test("v6 endless survival mode scales enemy HP, power, and boss phases every 3rd
   assert.ok(w6.bossProfile.hp > w3.bossProfile.hp);
   assert.ok(w6.rewardGold > w3.rewardGold);
   assert.equal(isValidAddress(w6.address), true);
+});
+
+test("every campaign stage is a cached real system-program wallet, never a program or token account", () => {
+  const banned = [
+    "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+    "So11111111111111111111111111111111111111112",
+    "Vote111111111111111111111111111111111111111",
+    "M2mx93ekt1fmXSVkTrUL9xVFHkmME8HTUi5Cyc5aF7K",
+    "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+    "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH",
+    "He1iusvp5azq2282d7z6w7g4r8t9y2u3i4o5p6a7s8d9",
+  ];
+  const seen = new Set();
+  for (const st of CAMPAIGN_STAGES) {
+    assert.equal(banned.includes(st.address), false, st.name + " must not be a program/mint/vote account");
+    assert.equal(seen.has(st.address), false, "duplicate stage address " + st.address);
+    seen.add(st.address);
+    const cached = showcase.cities.find((c) => c.address === st.address);
+    assert.ok(cached, "showcase snapshot missing for " + st.name);
+    assert.equal(cached.account.owner, "11111111111111111111111111111111", st.name + " must be owned by the System Program");
+    assert.equal(cached.account.executable, false, st.name + " must not be executable");
+    assert.equal(cached.label, st.name === "Wintermute Bot" ? "Wintermute" : st.name);
+  }
+  for (const c of showcase.cities) {
+    assert.equal(c.account.owner, "11111111111111111111111111111111", c.label + " showcase entry must be a wallet");
+    assert.equal(c.account.executable, false);
+  }
 });
