@@ -1,453 +1,208 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wallet World — Solana Island Builder &amp; Naval Combat</title>
-  <meta name="description" content="Turn any public Solana wallet into a living island fortress. Build coastal cannon batteries, sink invading pirate raiders, and conquer 12 legendary Solana bosses, hunt the Abyssal Sea Leviathan, and climb 20 Commander Levels.">
-  <meta property="og:title" content="Wallet World — Solana Island Builder &amp; Naval Combat">
-  <meta property="og:description" content="Build 3D island defenses on top of live Solana mainnet data, fend off pirate raiders, and conquer whale bosses in tactical naval battles.">
-  <meta property="og:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
-  <meta property="og:type" content="website">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://beautyofhelin.github.io/wallet-world/social.png">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="./" aria-label="Wallet World home">
-      <img src="favicon.svg" alt="" width="32" height="32">
-      <span><strong>Wallet World</strong><small>Solana island conquest</small></span>
-    </a>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Wallet World — 3D Solana Naval Battle</title>
+    <meta name="description" content="Steer your 3D warship across the open ocean and battle 12 real Solana founders & whale wallets, or sail into any live Solana mainnet address." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css?v=12" />
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="Wallet World 3D Naval Battle"></canvas>
 
-    <nav class="tabs" aria-label="Game modes">
-      <button class="tab active" data-mode="island" id="tab-island">Island <span class="tab-badge" id="island-badge" hidden>0</span></button>
-      <button class="tab" data-mode="build" id="tab-build">Build &amp; Fleet <span class="tab-badge" id="build-badge" hidden>0</span></button>
-      <button class="tab" data-mode="skills" id="tab-skills">Skills <span class="tab-badge skill" id="skills-badge" hidden>0</span></button>
-      <button class="tab" data-mode="campaign" id="tab-campaign">Campaign <span class="tab-badge star" id="campaign-badge">0★</span></button>
-      <button class="tab" data-mode="explore" id="tab-explore">Raid</button>
-    </nav>
-
-    <div class="top-actions">
-      <span class="res-pill gold" id="gold-pill" title="Gold Treasury">🪙 95g</span>
-      <span class="res-pill xp" id="xp-pill" title="Commander Rank &amp; XP"><span id="xp-pill-text">Lv 1 · 0 XP</span><span class="mini-xp-track"><span class="mini-xp-fill" id="mini-xp-fill"></span></span></span>
-      <span class="res-pill power" id="power-pill" title="Island Combat Power">⚔ 0</span>
-      <button class="btn ghost small" id="sound-btn" aria-pressed="false">Sound: Off</button>
+    <!-- Top-Left Navigation & Quick Controls -->
+    <div id="hud-top-left" class="hud-cluster">
+      <button id="btn-chart" class="hud-pill" type="button" title="12 Real Solana Wallets">
+        <span class="pill-ico">🗺</span><span>Sea Chart</span>
+      </button>
+      <button id="btn-shipyard" class="hud-pill" type="button" title="Upgrade Warship & Escorts">
+        <span class="pill-ico">⚓</span><span>Shipyard</span>
+      </button>
+      <button id="btn-lookup" class="hud-pill" type="button" title="Battle Any Solana Wallet">
+        <span class="pill-ico">🔍</span><span>Wallet</span>
+      </button>
+      <button id="btn-audio" class="hud-pill icon-only" type="button" title="Toggle Sound">🔊</button>
     </div>
-  </header>
 
-  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+    <!-- Top-Center Enemy Island Boss Bar -->
+    <div id="hud-top-center" class="boss-hud">
+      <div class="boss-meta">
+        <span id="hud-stage-badge" class="stage-badge">STAGE 1</span>
+        <span id="hud-island-name" class="island-name">Kyle Samani</span>
+        <span id="hud-island-sol" class="sol-badge">0.20 SOL</span>
+      </div>
+      <div class="boss-hp-track">
+        <div id="hud-citadel-fill" class="boss-hp-fill" style="width:100%"></div>
+        <span id="hud-citadel-text" class="boss-hp-text">CITADEL 340 / 340</span>
+      </div>
+      <div class="boss-sub">
+        <span id="hud-island-sub">Multicoin Capital co-founder</span>
+        <span class="dot">·</span>
+        <span id="hud-turrets-count">Turrets: 3/3</span>
+        <span class="dot">·</span>
+        <span id="hud-patrols-count">Patrols: 2</span>
+        <span id="hud-phase2-badge" class="phase2-badge hidden">⚡ OVERDRIVE</span>
+      </div>
+    </div>
 
-  <main class="layout">
-    <section class="stage-wrap" aria-label="Island &amp; Battle stage">
-      <div class="stage" id="stage">
-        <canvas id="world" aria-label="Isometric Solana island"></canvas>
+    <!-- Toast Alert Feed -->
+    <div id="toast-bar" class="toast-bar" aria-live="polite"></div>
 
-        <div class="banner" id="banner" hidden>
-          <span id="banner-text"></span>
-          <button class="btn small" id="banner-recover" hidden>Load Helin's Harbor</button>
+    <!-- Bottom-Left Mini-Radar & Ship Status -->
+    <div id="hud-bottom-left" class="radar-cluster">
+      <div class="radar-frame">
+        <canvas id="radar-canvas" width="124" height="124"></canvas>
+      </div>
+      <div class="ship-status">
+        <div class="status-row">
+          <span id="hud-ship-class" class="ship-class-tag">Corsair Sloop</span>
+          <span id="hud-rank-tag" class="rank-tag">Lv 1 Deckhand</span>
         </div>
-
-        <div class="stage-title" id="stage-title">
-          <span class="tier-chip" id="stage-tier">—</span>
-          <strong id="stage-name">Loading…</strong>
-          <span class="mono" id="stage-addr"></span>
+        <div class="hull-bar-track">
+          <div id="hud-hull-fill" class="hull-bar-fill" style="width:100%"></div>
+          <span id="hud-hull-text" class="hull-bar-text">HULL 260 / 260</span>
         </div>
-
-        <!-- Floating Harbor Income Collector -->
-        <button class="collect-float" id="collect-gold-btn" hidden>
-          <span>🪙 Collect</span>
-          <strong id="collect-gold-amt">+0g</strong>
-        </button>
-
-        <!-- Active Pirate Raider Alert -->
-        <div class="raider-alert" id="raider-alert" hidden>
-          <span>☠ RAIDER ATTACK! Click red warship to fire!</span>
-        </div>
-
-        <!-- Active Sea Leviathan Boss Alert -->
-        <div class="leviathan-alert" id="leviathan-alert" hidden>
-          <span id="leviathan-alert-text">🐉 ABYSSAL LEVIATHAN! Click to strike! · 20s</span>
-        </div>
-
-        <!-- Live Combo Multiplier HUD -->
-        <div class="combo-hud" id="combo-hud" hidden>
-          <div class="combo-top">
-            <strong id="combo-label">x2 COMBO</strong>
-            <span id="combo-streak">2 hits</span>
-          </div>
-          <div class="combo-track"><div class="combo-fill" id="combo-decay-fill"></div></div>
-        </div>
-
-        <!-- Celebratory Commander Level-Up Overlay -->
-        <div class="levelup-banner" id="levelup-banner" hidden>
-          <span class="levelup-kicker">★ COMMANDER LEVEL UP! ★</span>
-          <strong id="levelup-title">Lv 2 · Deckhand Scout</strong>
-          <span class="levelup-perk" id="levelup-perk">+1 Skill Point · Unlock Building Lv 3</span>
-        </div>
-
-        <!-- Live 3D Battle HUD -->
-        <div class="battle-hud" id="battle-hud" hidden>
-          <div class="fighter left" id="bh-side-a">
-            <div class="fname-row">
-              <span class="fname" id="bh-name-a"></span>
-              <span class="you-tag">YOU</span>
-            </div>
-            <div class="hpbar"><div class="hpfill" id="bh-hp-a"></div></div>
-            <div class="hud-sub">
-              <span class="hptext" id="bh-hptext-a"></span>
-              <span class="energy-pill" id="bh-en-a">⚡ 40</span>
-            </div>
-            <div class="ult-row">
-              <span class="ult-lbl" id="bh-ult-lbl">ULT</span>
-              <div class="ultbar"><div class="ultfill" id="bh-ult-a"></div></div>
-            </div>
-          </div>
-
-          <div class="vs-col">
-            <div class="vs">VS</div>
-            <span class="phase-chip" id="bh-phase" hidden>PHASE 2</span>
-          </div>
-
-          <div class="fighter right" id="bh-side-b">
-            <div class="fname-row">
-              <span class="boss-tag" id="bh-boss-tag" hidden>BOSS</span>
-              <span class="fname" id="bh-name-b"></span>
-            </div>
-            <div class="hpbar"><div class="hpfill enemy" id="bh-hp-b"></div></div>
-            <div class="hud-sub">
-              <span class="energy-pill" id="bh-en-b">⚡ 30</span>
-              <span class="hptext" id="bh-hptext-b"></span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Dramatic Boss Phase 2 Enrage Banner -->
-        <div class="phase2-banner" id="phase2-banner" hidden>
-          <span id="phase2-text">⚡ PHASE 2: TOLY'S OVERDRIVE!</span>
-        </div>
-
-        <!-- Telegraph Warning Banner -->
-        <div class="telegraph-banner" id="telegraph-banner" hidden>
-          <span id="telegraph-text">⚠ INCOMING HEAVY BARRAGE — PRESS AEGIS SHIELD [2]!</span>
-        </div>
-
-        <!-- Battle Result Overlay -->
-        <div class="victory" id="victory" hidden>
-          <div class="victory-card">
-            <span class="victory-kicker" id="victory-kicker">Battle Complete</span>
-            <div class="victory-stars" id="victory-stars"></div>
-            <strong id="victory-title"></strong>
-            <p id="victory-sub"></p>
-            <p class="victory-loot" id="victory-loot"></p>
-            <p class="victory-advice" id="victory-advice" hidden></p>
-            <div class="victory-actions">
-              <button class="btn primary" id="victory-next-btn" hidden>Next Stage</button>
-              <button class="btn" id="victory-build-btn" hidden>Upgrade Island</button>
-              <button class="btn" id="victory-card-btn">Battle Card</button>
-              <button class="btn" id="victory-rematch">Rematch</button>
-              <button class="btn ghost" id="victory-close">Return</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="loading" id="loading" hidden>
-          <span class="spinner"></span>
-          <span id="loading-text">Reading Solana mainnet…</span>
+        <div class="status-row metrics-row">
+          <span class="gold-pill">🪙 <strong id="hud-gold">160</strong></span>
+          <span class="power-pill">⚔ <strong id="hud-power">220</strong> PWR</span>
         </div>
       </div>
+    </div>
 
-        <!-- Living Skies: day/night clock, weather and sky controls -->
-        <div class="sky-widget" id="sky-widget">
-          <button class="sky-chip" id="sky-chip" aria-expanded="false" aria-controls="sky-panel" title="Living Skies — day/night cycle and weather">
-            <span id="sky-chip-icon">☀️</span>
-            <span id="sky-chip-clock">07:12</span>
-            <span class="sky-chip-sep">·</span>
-            <span id="sky-chip-weather">Clear</span>
-          </button>
-          <div class="sky-panel" id="sky-panel" hidden>
-            <div class="sky-panel-head">
-              <strong>Living Skies</strong>
-              <button class="sky-close" id="sky-close" aria-label="Close sky controls">×</button>
-            </div>
-            <div class="sky-status">
-              <div class="sky-now" id="sky-now"></div>
-              <div class="sky-effects" id="sky-effects"></div>
-            </div>
-            <div class="sky-group">
-              <div class="sky-label">Time of day</div>
-              <div class="sky-row" id="sky-time-row">
-                <button class="btn small" data-sky-time="0.23">🌅 Dawn</button>
-                <button class="btn small" data-sky-time="0.42">☀️ Noon</button>
-                <button class="btn small" data-sky-time="0.70">🌆 Sunset</button>
-                <button class="btn small" data-sky-time="0.95">🌙 Night</button>
-              </div>
-              <div class="sky-row">
-                <button class="btn small" id="sky-pause" aria-pressed="false">⏸ Pause cycle</button>
-                <button class="btn small" id="sky-live" aria-pressed="true">Living Sky: On</button>
-              </div>
-            </div>
-            <div class="sky-group">
-              <div class="sky-label">Weather</div>
-              <div class="sky-row" id="sky-weather-row">
-                <button class="btn small" data-sky-weather="auto">Auto</button>
-                <button class="btn small" data-sky-weather="clear">☀️ Clear</button>
-                <button class="btn small" data-sky-weather="cloudy">⛅ Cloudy</button>
-                <button class="btn small" data-sky-weather="rain">🌧️ Rain</button>
-                <button class="btn small" data-sky-weather="storm">⛈️ Storm</button>
-                <button class="btn small" data-sky-weather="fog">🌫️ Fog</button>
-              </div>
-              <p class="sky-foot" id="sky-forecast"></p>
-            </div>
-            <div class="sky-journal" id="sky-journal"></div>
-          </div>
-        </div>
+    <!-- Bottom-Center Combat Abilities Bar -->
+    <div id="hud-abilities" class="abilities-bar">
+      <button id="ab-fire" class="ab-btn primary" type="button" data-key="LMB">
+        <div class="ab-cd" id="cd-fire"></div>
+        <span class="ab-ico">💥</span>
+        <span class="ab-lbl">Cannons</span>
+        <span class="ab-key">Space</span>
+      </button>
+      <button id="ab-torp" class="ab-btn" type="button" data-key="Q">
+        <div class="ab-cd" id="cd-torp"></div>
+        <span class="ab-ico">🚀</span>
+        <span class="ab-lbl">Torpedoes</span>
+        <span class="ab-key">Q / RMB</span>
+      </button>
+      <button id="ab-boost" class="ab-btn" type="button" data-key="Shift">
+        <div class="ab-cd" id="cd-boost"></div>
+        <span class="ab-ico">⚡</span>
+        <span class="ab-lbl">Turbo</span>
+        <span class="ab-key">Shift</span>
+      </button>
+      <button id="ab-shield" class="ab-btn" type="button" data-key="F">
+        <div class="ab-cd" id="cd-shield"></div>
+        <span class="ab-ico">🛡</span>
+        <span class="ab-lbl">Aegis</span>
+        <span class="ab-key">F</span>
+      </button>
+      <button id="ab-repair" class="ab-btn" type="button" data-key="R">
+        <span class="ab-ico">🔧</span>
+        <span class="ab-lbl">Repair</span>
+        <span class="ab-key" id="ab-repair-cost">45g</span>
+      </button>
+    </div>
 
-      <!-- Docked Building Inspector -->
-      <div class="inspector" id="inspector" hidden>
-        <button class="close" id="inspector-close" aria-label="Close">×</button>
-        <span class="stat-tag" id="inspector-stat"></span>
-        <strong id="inspector-name"></strong>
-        <p id="inspector-text"></p>
+    <!-- Mobile Touch Controls (shown only on narrow/touch viewports) -->
+    <div id="mobile-stick-zone" class="mobile-stick-zone" aria-label="Steer ship">
+      <div id="mobile-stick-base" class="stick-base">
+        <div id="mobile-stick-knob" class="stick-knob"></div>
       </div>
+    </div>
 
-      <!-- Island / Build Controls -->
-      <div class="controls" id="island-controls">
-        <div class="ctl-group">
-          <button class="btn small" id="rot-l" title="Rotate left">↶</button>
-          <button class="btn small" id="rot-r" title="Rotate right">↷</button>
-          <button class="btn small" id="zoom-out" title="Zoom out">−</button>
-          <button class="btn small" id="zoom-in" title="Zoom in">+</button>
-          <button class="btn small" id="reset-view" title="Reset camera (R)">Reset</button>
+    <!-- Sleek Start Overlay (Live 3D Ocean & Warship visible right behind!) -->
+    <div id="start-overlay" class="overlay-backdrop">
+      <div class="start-card">
+        <div class="brand-kicker">SOLANA MAINNET · 3D NAVAL COMBAT</div>
+        <h1 class="start-title">WALLET WORLD</h1>
+        <p class="start-desc">
+          Steer your 3D warship across the open sea, aim broadsides, dodge whale boss salvos,
+          and conquer <strong>12 verified Solana founders &amp; exchange whales</strong> — or sail into any live Solana address.
+        </p>
+        <div class="controls-legend">
+          <span><kbd>WASD</kbd> Steer</span>
+          <span><kbd>Mouse</kbd> Aim &amp; Fire</span>
+          <span><kbd>Q</kbd> Torpedoes</span>
+          <span><kbd>Shift</kbd> Turbo</span>
+          <span><kbd>F</kbd> Aegis Shield</span>
         </div>
-        <div class="ctl-group themes" id="theme-bar" role="group" aria-label="Island theme"></div>
-        <div class="ctl-group">
-          <button class="btn small primary" id="postcard-btn">Postcard</button>
-          <button class="btn small" id="share-btn">Share</button>
+        <div class="start-actions">
+          <button id="btn-play-now" class="btn-cta" type="button">⚓ SET SAIL</button>
+          <button id="btn-start-chart" class="btn-ghost" type="button">🗺 12 Real Solana Wallets</button>
         </div>
       </div>
+    </div>
 
-      <!-- Live 4-Skill Tactical Battle Action Bar -->
-      <div class="controls battle-controls" id="battle-controls" hidden>
-        <div class="ability-bar" id="ability-bar">
-          <button class="btn ability-btn" id="ab-salvo" data-ability="salvo" disabled>
-            <span class="ab-key">1</span>
-            <span class="ab-name">Salvo Cannon</span>
-            <span class="ab-cost">30 ⚡</span>
-          </button>
-          <button class="btn ability-btn shield-btn" id="ab-aegis" data-ability="aegis" disabled>
-            <span class="ab-key">2</span>
-            <span class="ab-name">Aegis Shield</span>
-            <span class="ab-cost">25 ⚡</span>
-          </button>
-          <button class="btn ability-btn" id="ab-storm" data-ability="storm" disabled>
-            <span class="ab-key">3</span>
-            <span class="ab-name">Solana Storm</span>
-            <span class="ab-cost">45 ⚡</span>
-          </button>
-          <button class="btn ability-btn ult-btn" id="ab-orbital" data-ability="orbital" disabled>
-            <span class="ab-key">4</span>
-            <span class="ab-name">Solar Orbital</span>
-            <span class="ab-cost" id="ab-orbital-cost">Lv 3</span>
-          </button>
+    <!-- Sea Chart Modal (12 Live-Verified Solana Wallets across Sector I & II) -->
+    <div id="modal-chart" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Sea Chart">
+      <div class="modal-panel wide">
+        <div class="modal-head">
+          <div>
+            <h2>🗺 Solana Sea Chart</h2>
+            <p class="modal-sub">12 live-verified Solana founders, market makers &amp; giant exchange whales</p>
+          </div>
+          <button class="modal-close" data-close="modal-chart" type="button" aria-label="Close">✕</button>
         </div>
-        <div class="ctl-group">
-          <button class="btn small" id="auto-battle-btn" aria-pressed="false">Auto: Off</button>
-          <button class="btn small ghost" id="retreat-btn">Retreat</button>
+        <div class="sector-tabs">
+          <button id="tab-sec-1" class="sector-tab active" type="button">Sector I · Founders &amp; Bots (1–6)</button>
+          <button id="tab-sec-2" class="sector-tab" type="button">Sector II · Giant Exchange Whales (7–12)</button>
         </div>
+        <div id="chart-grid" class="chart-grid"></div>
       </div>
+    </div>
 
-      <p class="stage-tip" id="stage-tip">
-        Next goal: Click glowing ships or invading red raiders for Gold, then open <strong>Build</strong> to place a Cannon Battery!
-      </p>
-    </section>
+    <!-- Shipyard Modal (Upgrades & 4 Visual 3D Warship Classes) -->
+    <div id="modal-shipyard" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Shipyard">
+      <div class="modal-panel">
+        <div class="modal-head">
+          <div>
+            <h2>⚓ Naval Shipyard</h2>
+            <p class="modal-sub">Upgrade your warship into bigger 3D classes &amp; deploy AI Escort Gunboats</p>
+          </div>
+          <button class="modal-close" data-close="modal-shipyard" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="shipyard-summary" class="shipyard-summary"></div>
+        <div id="shipyard-list" class="shipyard-list"></div>
+      </div>
+    </div>
 
-    <aside class="panel" id="panel">
-      <!-- MY ISLAND PANE -->
-      <div class="pane" id="pane-island">
-        <form class="lookup" id="lookup-form">
-          <label for="addr-input">Load any public Solana wallet</label>
-          <div class="input-row">
-            <input id="addr-input" type="text" spellcheck="false" autocomplete="off" placeholder="Solana public address (Base58)">
-            <button class="btn primary" type="submit" id="build-btn">Load</button>
+    <!-- Live Solana Wallet Lookup Modal -->
+    <div id="modal-lookup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Wallet Lookup">
+      <div class="modal-panel narrow">
+        <div class="modal-head">
+          <div>
+            <h2>🔍 Sail Into Any Solana Wallet</h2>
+            <p class="modal-sub">Read-only Solana mainnet RPC lookup builds a live 3D island fortress from any public address</p>
           </div>
-          <div class="lookup-meta">
-            <span class="source-pill" id="source-pill">Read-only · No wallet connect</span>
-            <button type="button" class="link-btn" id="rpc-toggle">Custom RPC</button>
-          </div>
-          <div class="rpc-box" id="rpc-box" hidden>
-            <input id="rpc-input" type="url" placeholder="https://your-solana-rpc.example">
-            <small>Optional. Only used in your browser to read public chain state.</small>
-          </div>
+          <button class="modal-close" data-close="modal-lookup" type="button" aria-label="Close">✕</button>
+        </div>
+        <form id="lookup-form" class="lookup-form">
+          <input id="lookup-input" type="text" placeholder="Paste any public Solana address..." autocomplete="off" spellcheck="false" />
+          <button id="lookup-submit" class="btn-cta small" type="submit">SAIL</button>
         </form>
-
-        <section class="card missions-card" id="missions-card">
-          <div class="card-head">
-            <h2>Live Missions &amp; Sea Events</h2>
-            <span class="combo-mini" id="missions-combo-pill">Combo x1</span>
-          </div>
-          <div class="leviathan-bar">
-            <div class="leviathan-bar-info">
-              <strong>🐉 Abyssal Sea Leviathan</strong>
-              <span class="muted" id="leviathan-cd-lbl">Ready to summon for massive Gold &amp; XP</span>
-            </div>
-            <button type="button" class="btn small danger" id="summon-leviathan-btn">Summon</button>
-          </div>
-          <div class="missions-list" id="missions-list"></div>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2 id="city-heading">Island Overview</h2>
-            <span class="arch-badge" id="arch-badge">—</span>
-          </div>
-          <div class="tier-progress">
-            <div class="tp-row"><span id="tp-cur"></span><span id="tp-next"></span></div>
-            <div class="bar"><div class="bar-fill" id="tp-fill"></div></div>
-          </div>
-          <div class="metrics-grid" id="metrics-grid"></div>
-          <div class="combat-bars" id="combat-bars"></div>
-          <p class="city-note" id="city-note"></p>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>Commander Rank &amp; Badges</h2>
-            <span class="muted" id="badge-count">0 / 10</span>
-          </div>
-          <div class="xp-bar-wrap">
-            <div class="tp-row"><span id="xp-detail">Lv 1 Castaway</span><span id="xp-next"></span></div>
-            <div class="bar"><div class="bar-fill xp" id="xp-fill"></div></div>
-            <small class="rank-perk" id="rank-perk"></small>
-          </div>
-          <div class="badges-grid" id="badges-grid"></div>
-          <div class="reset-row">
-            <button type="button" class="link-btn danger" id="reset-progress-btn">Reset wallet progress</button>
-          </div>
-        </section>
+        <div id="lookup-status" class="lookup-status"></div>
+        <div class="quick-presets">
+          <div class="preset-label">Quick Verified Wallets:</div>
+          <div id="lookup-presets" class="preset-chips"></div>
+        </div>
       </div>
+    </div>
 
-      <!-- BUILD & NAVAL FLEET PANE -->
-      <div class="pane" id="pane-build" hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2>Naval Shipyard &amp; Fleet</h2>
-            <span class="gold-tag" id="fleet-gold-display">🪙 95g</span>
-          </div>
-          <p class="muted small-copy">Built warships patrol your 3D island, hunt invading pirate raiders, and sail beside you into every live naval battle!</p>
-          <div class="build-list" id="fleet-list"></div>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>Island Structures</h2>
-            <span class="gold-tag" id="build-gold-display">🪙 95g</span>
-          </div>
-          <p class="muted small-copy" id="build-cap-note">Every structure appears live on your 3D island and fights for you in defense &amp; naval raids.</p>
-          <div class="passive-strip" id="passive-strip">
-            <span>Harbor Income: <strong id="passive-rate">0.0g/sec</strong></span>
-            <span>Vault Loot: <strong id="loot-mult">1.00×</strong></span>
-          </div>
-          <div class="build-list" id="build-list"></div>
-        </section>
+    <!-- Victory / Defeat Result Modal -->
+    <div id="modal-result" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Battle Result">
+      <div class="modal-panel narrow center-panel">
+        <div id="result-stars" class="result-stars">★★★</div>
+        <h2 id="result-title">ISLAND CONQUERED!</h2>
+        <p id="result-sub" class="modal-sub"></p>
+        <div id="result-stats" class="result-stats"></div>
+        <div class="result-actions">
+          <button id="btn-result-next" class="btn-cta small" type="button">Next Stage →</button>
+          <button id="btn-result-shipyard" class="btn-ghost small" type="button">⚓ Shipyard</button>
+          <button id="btn-result-replay" class="btn-ghost small" type="button">↻ Replay</button>
+        </div>
       </div>
+    </div>
 
-      <!-- COMMANDER SKILL TREE PANE -->
-      <div class="pane" id="pane-skills" hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2>Commander Skill Tree</h2>
-            <span class="sp-pill" id="sp-pill">0 SP Available</span>
-          </div>
-          <p class="muted small-copy">Earn <strong>+1 Skill Point</strong> every Commander Level gained or every 3 Campaign Stars earned. Perks apply permanently to combat, fleet, and gold income.</p>
-          <div class="skill-branches" id="skill-branches"></div>
-          <div class="reset-row">
-            <button type="button" class="link-btn" id="reset-skills-btn">Reset &amp; refund all Skill Points</button>
-          </div>
-        </section>
-      </div>
-
-      <!-- CAMPAIGN PANE -->
-      <div class="pane" id="pane-campaign" hidden>
-        <section class="card endless-card" id="endless-card">
-          <div class="card-head">
-            <h2>♾ Endless Survival Mode</h2>
-            <span class="endless-best" id="endless-best-lbl">Best Wave: 0</span>
-          </div>
-          <p class="muted small-copy" id="endless-preview">Face infinite escalating Solana fleets back-to-back. Every 3rd wave unleashes a Phase 2 Boss!</p>
-          <div class="endless-actions">
-            <span class="muted small-copy" id="endless-next-reward">Wave 1 · +158g · +86 XP</span>
-            <button type="button" class="btn small primary" id="endless-start-btn">⚔ Launch Wave 1</button>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>Conquer the Solana Sea</h2>
-            <span class="muted" id="campaign-summary">0 / 12 · 0 / 36 ★</span>
-          </div>
-          <div class="bar"><div class="bar-fill gold" id="campaign-fill"></div></div>
-          <p class="muted small-copy">12 stages across 2 Sea Sectors. Farm Gold &amp; XP in Sector I, then storm the Abyssal Whale Frontier in Sector II!</p>
-          <div class="sector-tabs" id="sector-tabs" role="tablist" aria-label="Campaign sectors">
-            <button type="button" class="sector-btn active" data-sector="1" id="sector-btn-1">Sector I · Stages 1–6</button>
-            <button type="button" class="sector-btn" data-sector="2" id="sector-btn-2">Sector II · Stages 7–12</button>
-          </div>
-          <div class="sea-chart-wrap" id="sea-chart-wrap">
-            <svg id="sea-chart" class="sea-chart-svg" viewBox="0 0 420 250" role="img" aria-label="Solana Sea Nautical Chart"></svg>
-            <div class="chart-selected-card" id="sea-chart-selected"></div>
-          </div>
-          <div class="campaign-list" id="campaign-list"></div>
-        </section>
-
-        <!-- Compact Battle Log shown during active battles -->
-        <section class="card battle-log-card" id="battle-log-card" hidden>
-          <div class="card-head">
-            <h2>Live Combat Log</h2>
-            <span class="muted" id="battle-round-lbl">Round 0</span>
-          </div>
-          <div class="battle-log" id="battle-log"></div>
-        </section>
-      </div>
-
-      <!-- RAID & EXPLORE PANE -->
-      <div class="pane" id="pane-explore" hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2>Raid Any Solana Wallet</h2>
-            <span class="muted">Real SOL boss scaling</span>
-          </div>
-          <p class="muted small-copy">Paste any public Solana address to raid its live on-chain island. Small wallets are light skirmishes; 1,000+ SOL whales are true Raid Bosses!</p>
-          <form class="mini-raid-form" id="custom-raid-form">
-            <input id="raid-addr-input" type="text" spellcheck="false" autocomplete="off" placeholder="Target Solana address (Base58)">
-            <button class="btn primary small" type="submit" id="raid-custom-btn">Raid</button>
-          </form>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>Famous Solana Islands</h2>
-            <span class="muted">Visit or Raid</span>
-          </div>
-          <div class="city-list" id="explore-list"></div>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>On-Chain Power Board</h2>
-            <span class="muted">Live stats</span>
-          </div>
-          <div class="leaderboard" id="leaderboard"></div>
-        </section>
-      </div>
-    </aside>
-  </main>
-
-  <footer class="footer">
-    <span>Wallet World · 100% read-only Solana mainnet island builder · Never connects a wallet or asks for keys.</span>
-    <a href="https://github.com/beautyofhelin/wallet-world" target="_blank" rel="noopener">GitHub</a>
-  </footer>
-
-  <script type="module" src="src/app.js"></script>
-</body>
+    <script type="module" src="./src/app.js?v=12"></script>
+  </body>
 </html>

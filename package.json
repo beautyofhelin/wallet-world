@@ -1,7 +1,7 @@
 {
   "name": "wallet-world",
-  "version": "1.0.0",
-  "description": "Read-only Solana mainnet island city game: any public address becomes a living isometric island, with famous cities and City vs City battles.",
+  "version": "2.0.0",
+  "description": "3D open-ocean naval battle game powered by live read-only Solana mainnet wallets.",
   "type": "module",
   "license": "MIT",
   "author": "Helin ULKER",
@@ -10,5 +10,5 @@
     "test": "node --test test/*.test.mjs",
     "serve": "python3 -m http.server 8000"
   },
-  "keywords": ["solana", "island", "game", "isometric", "read-only"]
+  "keywords": ["solana", "threejs", "webgl", "naval", "game", "read-only"]
 }
