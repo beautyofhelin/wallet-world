@@ -1,5 +1,5 @@
 // Read-only Solana mainnet lookups. Only public addresses are ever sent.
-import { normalizeSignatures } from "./core.js";
+import { normalizeSignatures } from "./core.js?v=13";
 
 export const PUBLIC_RPCS = [
   "https://solana-rpc.publicnode.com",

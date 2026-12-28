@@ -6,7 +6,7 @@
     <title>Wallet World — 3D Solana Naval Battle</title>
     <meta name="description" content="Steer your 3D warship across the open ocean and battle 12 real Solana founders & whale wallets, or sail into any live Solana mainnet address." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=12" />
+    <link rel="stylesheet" href="./styles.css?v=13" />
   </head>
   <body>
     <canvas id="game-canvas" aria-label="Wallet World 3D Naval Battle"></canvas>
@@ -44,7 +44,38 @@
         <span id="hud-patrols-count">Patrols: 2</span>
         <span id="hud-phase2-badge" class="phase2-badge hidden">⚡ OVERDRIVE</span>
       </div>
+      <div id="boss-flagship-bar" class="flagship-bar hidden">
+        <div class="flagship-head">
+          <span id="flagship-name" class="flagship-name">WHALE FLAGSHIP</span>
+          <span id="flagship-tier" class="flagship-tier">EXCHANGE WHALE</span>
+        </div>
+        <div class="flagship-track">
+          <div id="flagship-fill-lag" class="flagship-fill-lag" style="width:100%"></div>
+          <div id="flagship-fill" class="flagship-fill" style="width:100%"></div>
+          <span class="phase-mark" style="left:66.66%"></span>
+          <span class="phase-mark" style="left:33.33%"></span>
+          <span id="flagship-text" class="flagship-text"></span>
+        </div>
+        <div class="flagship-phases">
+          <span id="flagship-phase-1" class="flag-phase">I · BROADSIDE</span>
+          <span id="flagship-phase-2" class="flag-phase">II · TORPEDOES</span>
+          <span id="flagship-phase-3" class="flag-phase">III · ENRAGED</span>
+          <span id="flagship-shield" class="flag-shield hidden">🛡 SHIELDED</span>
+        </div>
+      </div>
     </div>
+
+    <!-- Boss Cinematic Letterbox -->
+    <div id="boss-cinematic" class="boss-cinematic hidden" aria-live="polite">
+      <div class="cine-bar cine-top"></div>
+      <div class="cine-bar cine-bottom"></div>
+      <div class="cine-caption">
+        <div id="cine-kicker" class="cine-kicker">WHALE BOSS</div>
+        <div id="cine-title" class="cine-title">FLAGSHIP</div>
+        <div id="cine-sub" class="cine-sub"></div>
+      </div>
+    </div>
+    <div id="damage-vignette" class="damage-vignette"></div>
 
     <!-- Toast Alert Feed -->
     <div id="toast-bar" class="toast-bar" aria-live="polite"></div>
@@ -194,6 +225,7 @@
         <div id="result-stars" class="result-stars">★★★</div>
         <h2 id="result-title">ISLAND CONQUERED!</h2>
         <p id="result-sub" class="modal-sub"></p>
+        <div id="result-boss-line" class="result-boss-line hidden"></div>
         <div id="result-stats" class="result-stats"></div>
         <div class="result-actions">
           <button id="btn-result-next" class="btn-cta small" type="button">Next Stage →</button>
@@ -203,6 +235,6 @@
       </div>
     </div>
 
-    <script type="module" src="./src/app.js?v=12"></script>
+    <script type="module" src="./src/app.js?v=13"></script>
   </body>
 </html>

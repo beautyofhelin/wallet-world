@@ -11,6 +11,11 @@ Steer your own 3D warship across a live WebGL open ocean and battle **12 verifie
 - **12 Real Solana Wallets Across 2 Sectors:**
   - **Sector I (Stages 1–6):** Kyle Samani, Mert Mumtaz, Anatoly Yakovenko, Raj Gokal, Wintermute Bot, MEXC
   - **Sector II (Stages 7–12):** Bybit Hot Wallet, Coinbase 1, Bitget Exchange, OKX Hot Wallet 1, Crypto.com Hot Wallet 1, Binance 3 (9M+ SOL Apex Boss)
+- **Multi-Phase Whale Boss Battles:** On the exchange whale stages (MEXC through the final Binance 3), and on custom wallet lookups whose live balance reaches 10,000 SOL, breaking the island citadel does not end the battle. A huge 3D whale flagship rises from the sea in a cinematic arrival, with its own large health bar split into three phases:
+  - **Phase I · Broadside Barrage:** bullet-hell cannon broadsides paint red warning lanes across the water with one safe gap to slip through.
+  - **Phase II · Torpedo Hunt:** homing torpedo salvos with warning beacons chase your ship (turn hard or use Turbo), and the flagship summons escort warship waves.
+  - **Phase III · Enraged Vault:** a vault shield makes the flagship immune until you destroy its shield generators, while spiral strike patterns ripple outward with a moving safe gap.
+  - Each phase shift gets a cinematic camera sweep, letterbox titles, screen shake and sound. Boss strength scales with the stage and with the wallet's real on-chain SOL balance tier read from Solana RPC. Boss victories and defeats show a result screen with battle time, hull left, damage taken, boss phase reached, torpedoes dodged and generators destroyed.
 - **Live Read-Only Solana RPC Lookup:** Paste any base58 Solana mainnet address to read its balance and recent activity and generate its 3D island fortress in real time. No wallet connection, no signing, no private keys.
 
 ## Running Locally

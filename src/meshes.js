@@ -1,6 +1,6 @@
 // Procedural high-craft 3D meshes for warships, Solana wallet islands, sky, ocean, and combat FX.
 import * as THREE from "../vendor/three.module.min.js";
-import { mulberry32 } from "./core.js";
+import { mulberry32 } from "./core.js?v=13";
 
 // ---------- 3D Floating Health Bar ----------
 export function createWorldHpBar(width = 5.5, colorHex = 0xff4d6d) {

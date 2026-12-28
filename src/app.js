@@ -1,6 +1,6 @@
 // Wallet World 3D — Application Controller & HUD Wiring
-import { loadCity } from "./chain.js";
-import { SoundEngine } from "./audio.js";
+import { loadCity } from "./chain.js?v=13";
+import { SoundEngine } from "./audio.js?v=13";
 import {
   CAMPAIGN_STAGES,
   HELIN_WALLET,
@@ -16,8 +16,8 @@ import {
   normalizeSaveState,
   shortAddress,
   upgradeCost,
-} from "./core.js";
-import { NavalGame3D } from "./game3d.js";
+} from "./core.js?v=13";
+import { NavalGame3D } from "./game3d.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 
@@ -348,16 +348,59 @@ function handleBattleEnd(res) {
   updatePlayerSummaryHud();
 
   $("result-stars").textContent = res.victory ? "★".repeat(res.stars) + "☆".repeat(3 - res.stars) : "☠";
-  $("result-title").textContent = res.victory ? "ISLAND CONQUERED!" : "SHIP SUNK!";
-  $("result-sub").textContent = res.victory
-    ? currentStage.name + " fell in " + res.elapsedSec + "s! Upgrade in Shipyard before the next whale."
-    : currentStage.name + " overwhelmed your hull. Visit the Shipyard to upgrade Armor & Cannons!";
+  const boss = res.boss || null;
+  const panel = $("modal-result").querySelector(".modal-panel");
+  panel.classList.toggle("result-boss", !!(boss && res.victory));
+  panel.classList.toggle("result-defeat-boss", !!(boss && !res.victory));
+  const bossLine = $("result-boss-line");
+  const mins = Math.floor(res.elapsedSec / 60);
+  const secs = String(res.elapsedSec % 60).padStart(2, "0");
+  const timeStr = mins + ":" + secs;
+  const hullPct = Math.round((res.hullRatio || 0) * 100);
 
-  $("result-stats").innerHTML = `
-    <div class="res-stat"><strong>+${res.goldEarned + bonusGold}</strong><span>Gold Earned</span></div>
-    <div class="res-stat"><strong>+${res.xpEarned}</strong><span>Commander XP</span></div>
-    <div class="res-stat"><strong>${res.shipsSunk} / ${res.turretsDestroyed}</strong><span>Ships / Turrets</span></div>
-  `;
+  if (boss) {
+    bossLine.classList.remove("hidden");
+    bossLine.textContent = boss.title + " · " + boss.tierLabel + " (Tier " + boss.tier + ")";
+    if (res.victory) {
+      $("result-stars").textContent = "★".repeat(res.stars) + "☆".repeat(3 - res.stars);
+      $("result-title").textContent = boss.title.toUpperCase().includes("BINANCE") ? "APEX WHALE DEFEATED!" : "WHALE FLAGSHIP SUNK!";
+      $("result-sub").textContent = "You broke the citadel and sank the " + boss.title + " in " + timeStr + ". The whale vault is yours.";
+    } else {
+      $("result-stars").textContent = "☠";
+      $("result-title").textContent = boss.phaseReached > 0 ? "FLAGSHIP SANK YOU!" : "SHIP SUNK!";
+      $("result-sub").textContent = boss.phaseReached > 0
+        ? "The " + boss.title + " destroyed your hull in Phase " + ["", "I", "II", "III"][boss.phaseReached] + ". Upgrade Armor, Cannons & Aegis, and dodge the red lanes."
+        : currentStage.name + " overwhelmed your hull before its flagship appeared. Upgrade in the Shipyard!";
+    }
+    $("result-stats").className = "result-stats boss-grid";
+    $("result-stats").innerHTML = `
+      <div class="res-stat"><strong>+${res.goldEarned + bonusGold}</strong><span>Gold Earned</span></div>
+      <div class="res-stat"><strong>+${res.xpEarned}</strong><span>Commander XP</span></div>
+      <div class="res-stat"><strong>${timeStr}</strong><span>Battle Time</span></div>
+      <div class="res-stat"><strong>${res.victory ? hullPct + "%" : "0%"}</strong><span>Hull Left</span></div>
+      <div class="res-stat"><strong>${res.shipsSunk} / ${res.turretsDestroyed}</strong><span>Ships / Turrets</span></div>
+      <div class="res-stat"><strong>${Math.round(res.damageTaken || 0)}</strong><span>Damage Taken</span></div>
+      <div class="res-stat"><strong>${boss.phaseReached > 0 ? ["", "I", "II", "III"][boss.phaseReached] + " / III" : "—"}</strong><span>Boss Phase Reached</span></div>
+      <div class="res-stat"><strong>${boss.torpedoesDodged}</strong><span>Torpedoes Dodged</span></div>
+      <div class="res-stat"><strong>${boss.generatorsDestroyed}</strong><span>Generators Down</span></div>
+    `;
+  } else {
+    bossLine.classList.add("hidden");
+    $("result-stars").textContent = res.victory ? "★".repeat(res.stars) + "☆".repeat(3 - res.stars) : "☠";
+    $("result-title").textContent = res.victory ? "ISLAND CONQUERED!" : "SHIP SUNK!";
+    $("result-sub").textContent = res.victory
+      ? currentStage.name + " fell in " + res.elapsedSec + "s! Upgrade in Shipyard before the next whale."
+      : currentStage.name + " overwhelmed your hull. Visit the Shipyard to upgrade Armor & Cannons!";
+    $("result-stats").className = "result-stats";
+    $("result-stats").innerHTML = `
+      <div class="res-stat"><strong>+${res.goldEarned + bonusGold}</strong><span>Gold Earned</span></div>
+      <div class="res-stat"><strong>+${res.xpEarned}</strong><span>Commander XP</span></div>
+      <div class="res-stat"><strong>${res.shipsSunk} / ${res.turretsDestroyed}</strong><span>Ships / Turrets</span></div>
+      <div class="res-stat"><strong>${timeStr}</strong><span>Battle Time</span></div>
+      <div class="res-stat"><strong>${res.victory ? hullPct + "%" : "0%"}</strong><span>Hull Left</span></div>
+      <div class="res-stat"><strong>${Math.round(res.damageTaken || 0)}</strong><span>Damage Taken</span></div>
+    `;
+  }
 
   const idx = CAMPAIGN_STAGES.findIndex((s) => s.id === currentStage.id);
   const nextStage = idx >= 0 && idx + 1 < CAMPAIGN_STAGES.length ? CAMPAIGN_STAGES[idx + 1] : null;
@@ -369,6 +412,40 @@ function handleBattleEnd(res) {
   };
 
   $("modal-result").classList.remove("hidden");
+}
+
+
+let flagshipLag = 100;
+function updateFlagshipBar(h) {
+  const bar = $("boss-flagship-bar");
+  if (!bar) return;
+  const active = !!(h.whaleBoss && h.bossActive);
+  bar.classList.toggle("hidden", !active);
+  $("hud-top-center").classList.toggle("flagship-active", active);
+  document.body.classList.toggle("flagship-live", active);
+  if (!active) {
+    if (h.whaleBoss && h.citadelHp > 0) $("hud-citadel-text").textContent = "CITADEL " + h.citadelHp + " / " + h.citadelMaxHp + " · FLAGSHIP NEXT";
+    return;
+  }
+  $("hud-citadel-text").textContent = "CITADEL DOWN";
+  $("flagship-name").textContent = h.bossTitle;
+  $("flagship-tier").textContent = h.tierLabel;
+  const pct = Math.max(0, Math.min(100, (h.bossHp / Math.max(1, h.bossMaxHp)) * 100));
+  $("flagship-fill").style.width = pct + "%";
+  flagshipLag = pct > flagshipLag ? pct : flagshipLag + (pct - flagshipLag) * 0.12;
+  $("flagship-fill-lag").style.width = flagshipLag + "%";
+  const fill = $("flagship-fill");
+  fill.classList.toggle("shielded", !!h.bossShielded);
+  fill.classList.toggle("enraged", h.bossPhase === 3 && !h.bossShielded);
+  $("flagship-text").textContent = h.bossShielded
+    ? "SHIELDED · GENERATORS " + h.generatorsAlive + "/" + h.generatorsTotal
+    : Math.round(h.bossHp).toLocaleString("en-US") + " / " + Math.round(h.bossMaxHp).toLocaleString("en-US");
+  for (let i = 1; i <= 3; i++) {
+    const el = $("flagship-phase-" + i);
+    el.classList.toggle("current", h.bossPhase === i);
+    el.classList.toggle("done", h.bossPhase > i);
+  }
+  $("flagship-shield").classList.toggle("hidden", !h.bossShielded);
 }
 
 // ---------- Boot ----------
@@ -417,6 +494,26 @@ async function init() {
       persistSave();
     },
     onBattleEnd: handleBattleEnd,
+    onCinematic(c) {
+      const el = $("boss-cinematic");
+      if (!c) {
+        el.classList.remove("on");
+        document.body.classList.remove("cine-active");
+        setTimeout(() => { if (!el.classList.contains("on")) el.classList.add("hidden"); }, 650);
+        return;
+      }
+      $("cine-kicker").textContent = c.kind === "arrival" ? (c.final ? "FINAL APEX BOSS" : "WHALE BOSS RISING") : c.kind === "defeat" ? "VICTORY" : "PHASE SHIFT";
+      $("cine-title").textContent = c.title;
+      $("cine-sub").textContent = c.sub || "";
+      el.classList.toggle("final", !!c.final);
+      el.classList.remove("hidden");
+      const t = $("cine-title");
+      t.style.animation = "none";
+      void t.offsetWidth;
+      t.style.animation = "";
+      requestAnimationFrame(() => el.classList.add("on"));
+      document.body.classList.add("cine-active");
+    },
     onHudUpdate(h) {
       const citPct = Math.max(0, Math.min(100, (h.citadelHp / Math.max(1, h.citadelMaxHp)) * 100));
       $("hud-citadel-fill").style.width = citPct + "%";
@@ -435,6 +532,9 @@ async function init() {
       $("cd-shield").style.height = Math.round((1 - h.shieldReady) * 100) + "%";
       $("ab-boost").classList.toggle("active", h.boostActive);
       $("ab-shield").classList.toggle("active", h.shieldActive);
+      updateFlagshipBar(h);
+      const vig = $("damage-vignette");
+      if (vig) vig.style.opacity = h.hp / Math.max(1, h.maxHp) < 0.3 && h.mode === "playing" ? "1" : "0";
     },
   });
 
@@ -527,3 +627,48 @@ async function init() {
 }
 
 init();
+
+// Hidden test hook for automated checks. Only enabled by an explicit query flag and never shown in the UI.
+if (new URLSearchParams(location.search).get("qa") === "boss") {
+  const waitGame = setInterval(() => {
+    if (!game) return;
+    clearInterval(waitGame);
+    window.__wwTest = {
+      game,
+      loadStage(stageNo, upgrades, xp = 0) {
+        const st = CAMPAIGN_STAGES.find((x) => x.stage === stageNo);
+        if (upgrades) save.upgrades = { ...save.upgrades, ...upgrades };
+        save.xp = xp;
+        $("start-overlay").classList.add("hidden");
+        launchStage(st, snapshotForAddress(st.address), "playing");
+      },
+      breakCitadel() {
+        game.citadelHp = 1;
+        game._damageCitadel(50);
+      },
+      setBossHpRatio(r) {
+        if (game.boss) game._damageBoss(Math.max(0, game.boss.hp - game.boss.maxHp * r) + 0.01);
+      },
+      keepAlive(on) {
+        clearInterval(window.__wwKeep);
+        if (on) window.__wwKeep = setInterval(() => { if (game.player && game.mode === "playing") game.player.hp = game.player.maxHp; }, 100);
+      },
+      hurtGenerators(frac) {
+        for (const g of game.generators) if (g.alive) game._damageGenerator(g, g.maxHp * frac);
+      },
+      state() {
+        return {
+          mode: game.mode,
+          citadelHp: game.citadelHp,
+          boss: game.boss ? { hp: game.boss.hp, maxHp: game.boss.maxHp, phase: game.boss.phase, shielded: game.boss.shielded, alive: game.boss.alive } : null,
+          cine: game.cine ? game.cine.kind : null,
+          lanes: game.lanes.length,
+          torps: game.enemyTorps.length,
+          generators: game.generators.filter((g) => g.alive).length,
+          playerHp: game.player?.hp,
+          profile: game.bossProfile,
+        };
+      },
+    };
+  }, 50);
+}

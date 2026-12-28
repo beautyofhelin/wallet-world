@@ -4,7 +4,7 @@ import {
   calculateBallisticArc,
   checkCircleHit,
   computeStarRating,
-} from "./core.js";
+} from "./core.js?v=13";
 import {
   applyWeatherPalette,
   createAbyssalHazardMesh,
@@ -14,7 +14,9 @@ import {
   createSkySystem,
   createWarshipMesh,
   updateOceanWaves,
-} from "./meshes.js";
+} from "./meshes.js?v=13";
+import { installBossFight } from "./bossfight.js?v=13";
+import { computeBossStarRating } from "./boss.js?v=13";
 
 const WORLD_BOUND = 230;
 const WATER_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -140,6 +142,7 @@ export class NavalGame3D {
     this._wakeGeo = new THREE.ShapeGeometry(wShape);
     this._wakeGeo.rotateX(-Math.PI / 2);
 
+    this._initBossState();
     this._bindEvents();
     this._lastFrame = performance.now();
     this._raf = requestAnimationFrame((now) => this._loop(now));
@@ -248,6 +251,10 @@ export class NavalGame3D {
     this.hazards = [];
     this.particles = [];
     this.wakes = [];
+    this.boss = null;
+    this.generators = [];
+    this.lanes = [];
+    this.enemyTorps = [];
   }
 
   loadEncounter(encounter, playerStats, startMode = "playing") {
@@ -263,6 +270,7 @@ export class NavalGame3D {
     this.targetStorm = encounter.weather === "storm" || encounter.weather === "abyss" ? 0.55 : 0;
     this.stormIntensity = this.targetStorm;
     this.barrageTimer = 4.2;
+    this._resetBossForEncounter();
 
     applyWeatherPalette(this.sky, this.scene, this.sunLight, this.hemiLight, encounter.weather, false);
 
@@ -546,6 +554,25 @@ export class NavalGame3D {
     }
     // Auto-aim fallback for touch/keyboard-only play: nearest patrol ship -> nearest turret -> citadel
     let best = { x: 0, z: 0, d: Infinity };
+    if (this.bossActive && this.boss && this.boss.alive) {
+      if (this.boss.shielded) {
+        for (const g of this.generators) {
+          if (!g.alive) continue;
+          const d = Math.hypot(g.x - this.player.x, g.z - this.player.z);
+          if (d < best.d) best = { x: g.x, z: g.z, d };
+        }
+      }
+      if (best.d === Infinity) {
+        for (const e of this.patrols) {
+          if (!e.alive || !e.escort) continue;
+          const d = Math.hypot(e.x - this.player.x, e.z - this.player.z);
+          if (d < best.d && d < 70) best = { x: e.x, z: e.z, d };
+        }
+      }
+      if (best.d === Infinity) best = { x: this.boss.x, z: this.boss.z, d: 0 };
+      this.aimPoint.set(best.x, 0, best.z);
+      return this.aimPoint;
+    }
     for (const p of this.patrols) {
       if (!p.alive) continue;
       const d = Math.hypot(p.x - this.player.x, p.z - this.player.z);
@@ -655,18 +682,32 @@ export class NavalGame3D {
     updateOceanWaves(this.ocean, this.time, this.stormIntensity);
     this._animateEnvironment(dt);
 
-    if (this.mode === "playing") {
+    if (this.pendingEnd) {
+      this.endDelay -= dt;
+      if (this.endDelay <= 0) {
+        const end = this.pendingEnd;
+        this.pendingEnd = null;
+        if (this.cb.onBattleEnd) this.cb.onBattleEnd(end);
+      }
+    }
+
+    if (this.mode === "playing" && this.cine) {
+      this._updateCinematic(dt);
+    } else if (this.mode === "victory" && this.cine) {
+      this._updateCinematic(dt);
+    } else if (this.mode === "playing") {
       this.elapsedBattle += dt;
       this._updatePlayer(dt);
       this._updateWingmen(dt);
       this._updateTurrets(dt);
       this._updatePatrols(dt);
-      this._updateBossBarrages(dt);
+      if (!this.bossActive) this._updateBossBarrages(dt);
       this._updateProjectiles(dt);
       this._updateTorpedoes(dt);
       this._updateTelegraphs(dt);
       this._updateCrates(dt);
       this._updateHazards(dt);
+      this._updateBossFight(dt);
       if (this.mouseDown) this.fireCannons();
     } else if (this.mode === "attract" && this.player) {
       // Gentle living idle bobbing in attract screen
@@ -877,6 +918,16 @@ export class NavalGame3D {
             const d = Math.hypot(t.data.x - w.x, t.data.z - w.z);
             if (d < bestD) { bestD = d; target = { x: t.data.x, z: t.data.z }; }
           }
+        }
+        if (!target && this.bossActive && this.boss && this.boss.alive) {
+          if (this.boss.shielded) {
+            for (const g of this.generators) {
+              if (!g.alive) continue;
+              const d = Math.hypot(g.x - w.x, g.z - w.z);
+              if (d < bestD + 30) { bestD = d; target = { x: g.x, z: g.z }; }
+            }
+          }
+          if (!target && Math.hypot(this.boss.x - w.x, this.boss.z - w.z) < 125) target = { x: this.boss.x, z: this.boss.z };
         }
         if (!target && Math.hypot(w.x, w.z) < 95) target = { x: 0, z: 0 };
         if (target) {
@@ -1091,6 +1142,7 @@ export class NavalGame3D {
           }
         }
       }
+      if (!hit && this._bossTryHit(tp.x, tp.z, 3.0, tp.damage)) hit = true;
       // Check island citadel coast impact
       if (!hit && Math.hypot(tp.x, tp.z) <= this.encounter.islandRadius + 1.5) {
         this._damageCitadel(tp.damage);
@@ -1190,6 +1242,7 @@ export class NavalGame3D {
           hitSomething = true;
         }
       }
+      if (this._bossTryHit(x, z, radius, damage)) hitSomething = true;
       if (!hitSomething && Math.hypot(x, z) <= this.encounter.islandRadius * 0.92) {
         this._damageCitadel(damage);
         hitSomething = true;
@@ -1267,7 +1320,11 @@ export class NavalGame3D {
     }
 
     if (this.citadelHp <= 0 && this.mode === "playing") {
-      this._handleVictory();
+      if (this.bossProfile && !this.boss) {
+        this._beginBossEncounter();
+      } else if (!this.bossActive) {
+        this._handleVictory();
+      }
     }
   }
 
@@ -1299,7 +1356,9 @@ export class NavalGame3D {
     const shieldMult = this.player.shieldLeft > 0 ? 0.15 : 1.0;
     const armorMult = 1 - (this.playerStats?.armor || 0);
     const dmg = Math.max(1, Math.round(rawDmg * shieldMult * armorMult));
+    const hpBefore = this.player.hp;
     this.player.hp = Math.max(0, this.player.hp - dmg);
+    if (this.bossStats) this.bossStats.damageTaken += Math.min(dmg, Math.max(0, hpBefore));
     this.cameraShake = Math.min(1.2, this.cameraShake + (this.player.shieldLeft > 0 ? 0.15 : 0.45));
 
     if (this.player.shieldLeft > 0) {
@@ -1312,8 +1371,7 @@ export class NavalGame3D {
       this.mode = "defeat";
       this.sound.explosion(true);
       this._spawnBurst(this.player.x, 2.2, this.player.z, 0xff5e5b, 26, 16);
-      if (this.cb.onBattleEnd) {
-        this.cb.onBattleEnd({
+      const defeatResult = {
           victory: false,
           stars: 0,
           goldEarned: this.battleGoldEarned,
@@ -1321,8 +1379,12 @@ export class NavalGame3D {
           shipsSunk: this.battleShipsSunk,
           turretsDestroyed: this.battleTurretsDestroyed,
           elapsedSec: Math.round(this.elapsedBattle),
-        });
-      }
+          boss: this._bossResultInfo(),
+          hullRatio: 0,
+          damageTaken: this.bossStats.damageTaken,
+      };
+      this.pendingEnd = defeatResult;
+      this.endDelay = 1.5;
     }
   }
 
@@ -1334,7 +1396,7 @@ export class NavalGame3D {
     this._spawnBurst(0, this.encounter.cliffHeight + 6, 0, 0x14f195, 22, 14);
 
     const hpRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 0.5;
-    const stars = computeStarRating(hpRatio, this.elapsedBattle);
+    const stars = this.bossProfile ? computeBossStarRating(hpRatio, this.elapsedBattle, false) : computeStarRating(hpRatio, this.elapsedBattle);
     if (this.cb.onBattleEnd) {
       this.cb.onBattleEnd({
         victory: true,
@@ -1344,6 +1406,9 @@ export class NavalGame3D {
         shipsSunk: this.battleShipsSunk,
         turretsDestroyed: this.battleTurretsDestroyed,
         elapsedSec: Math.round(this.elapsedBattle),
+        hullRatio: hpRatio,
+        damageTaken: this.bossStats.damageTaken,
+        boss: this._bossResultInfo(),
       });
     }
   }
@@ -1381,6 +1446,8 @@ export class NavalGame3D {
   _updateCamera(dt) {
     if (!this.player) return;
 
+    if (this._updateBossCamera(dt)) return;
+
     if (this.mode === "attract") {
       // Dramatic cinematic orbit showing BOTH your warship and the Solana island fortress!
       const ang = this.time * 0.2 + 0.55;
@@ -1416,8 +1483,24 @@ export class NavalGame3D {
     this.camera.position.y += sy;
 
     // Look slightly ahead of ship toward island/battle
-    const lookX = p.x * 0.58 + Math.sin(p.heading) * 14;
-    const lookZ = p.z * 0.58 + Math.cos(p.heading) * 14;
+    let lookX = p.x * 0.58 + Math.sin(p.heading) * 14;
+    let lookZ = p.z * 0.58 + Math.cos(p.heading) * 14;
+
+    // Boss fight: frame both the player and the flagship so the boss never leaves the screen
+    if (this.bossActive && this.boss && (this.boss.alive || this.bossDefeated)) {
+      const b = this.boss;
+      const dx = b.x - p.x;
+      const dz = b.z - p.z;
+      const sep = Math.hypot(dx, dz);
+      const pull = Math.min(isPortrait ? 0.62 : 0.3, sep / (isPortrait ? 220 : 420));
+      const ox = p.x / outLen;
+      const oz = p.z / outLen;
+      this.camera.position.x += ox * pull * 34;
+      this.camera.position.z += oz * pull * 34;
+      this.camera.position.y += pull * (isPortrait ? 22 : 14);
+      lookX = p.x * 0.5 + b.x * 0.5;
+      lookZ = p.z * 0.5 + b.z * 0.5;
+    }
     this.camera.lookAt(lookX, 3.2, lookZ);
   }
 
@@ -1494,6 +1577,37 @@ export class NavalGame3D {
       ctx.fill();
     }
 
+    // Broadside warning lanes
+    for (const L of this.lanes) {
+      ctx.save();
+      ctx.translate(cx + L.lane.cx * scale, cy + L.lane.cz * scale);
+      ctx.rotate(-L.lane.angle);
+      ctx.fillStyle = L.wave ? "rgba(255, 122, 26, 0.5)" : "rgba(255, 46, 84, 0.5)";
+      ctx.fillRect(-L.lane.halfWidth * scale, -L.lane.halfLength * scale, L.lane.halfWidth * 2 * scale, L.lane.halfLength * 2 * scale);
+      ctx.restore();
+    }
+    // Boss flagship & generators
+    if (this.boss && this.boss.alive) {
+      ctx.fillStyle = this.boss.shielded ? "#c4a1ff" : "#ff2e54";
+      ctx.beginPath();
+      ctx.arc(cx + this.boss.x * scale, cy + this.boss.z * scale, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffd1dc";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    for (const g of this.generators) {
+      if (!g.alive) continue;
+      ctx.fillStyle = "#c4a1ff";
+      ctx.fillRect(cx + g.x * scale - 3, cy + g.z * scale - 3, 6, 6);
+    }
+    ctx.fillStyle = "#ff7a59";
+    for (const t of this.enemyTorps) {
+      ctx.beginPath();
+      ctx.arc(cx + t.x * scale, cy + t.z * scale, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Player Ship Arrow
     const px = cx + this.player.x * scale;
     const pz = cy + this.player.z * scale;
@@ -1531,6 +1645,9 @@ export class NavalGame3D {
       shieldActive: this.player.shieldLeft > 0,
       boostActive: this.player.boostLeft > 0,
       repairCost: stats.repairCost,
+      ...this._bossHudInfo(),
     });
   }
 }
+
+installBossFight(NavalGame3D);

@@ -201,4 +201,128 @@ export class SoundEngine {
       osc.stop(now + i * 0.11 + 0.45);
     });
   }
+
+  // Deep whale-horn blast layered with a sub boom, used for boss arrivals and summons.
+  bossArrival() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [55, 82.4, 110].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(300, now);
+      flt.frequency.linearRampToValueAtTime(900, now + 0.6);
+      osc.type = i === 0 ? "sine" : "sawtooth";
+      osc.frequency.setValueAtTime(freq * 0.94, now);
+      osc.frequency.linearRampToValueAtTime(freq, now + 0.5);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(i === 0 ? 0.32 : 0.1, now + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.1);
+      osc.connect(flt).connect(g).connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 2.2);
+    });
+    this._boom(now + 0.05, 0.5, 1.4);
+  }
+
+  _boom(at, volume = 0.4, dur = 1.0) {
+    if (!this.noiseBuf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(900, at);
+    flt.frequency.exponentialRampToValueAtTime(60, at + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(volume, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    src.connect(flt).connect(g).connect(this.ctx.destination);
+    src.start(at);
+    src.stop(at + dur + 0.05);
+  }
+
+  // Rising alarm chord for phase transitions; higher and harsher in later phases.
+  phaseShift(phase = 2) {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    this._boom(now, 0.55, 1.6);
+    const root = phase >= 3 ? 73.4 : 87.3;
+    [1, 1.2, 1.5, 2].forEach((mult, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sawtooth";
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.value = 1400;
+      osc.frequency.setValueAtTime(root * mult, now + i * 0.09);
+      osc.frequency.linearRampToValueAtTime(root * mult * (phase >= 3 ? 0.9 : 1.06), now + 1.6);
+      g.gain.setValueAtTime(0.0001, now + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.09, now + i * 0.09 + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+      osc.connect(flt).connect(g).connect(this.ctx.destination);
+      osc.start(now + i * 0.09);
+      osc.stop(now + 1.9);
+    });
+    for (let k = 0; k < 3; k++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(phase >= 3 ? 620 : 520, now + 0.3 + k * 0.28);
+      g.gain.setValueAtTime(0.035, now + 0.3 + k * 0.28);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.5 + k * 0.28);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(now + 0.3 + k * 0.28);
+      osc.stop(now + 0.52 + k * 0.28);
+    }
+  }
+
+  // Warning klaxon before a broadside lands.
+  broadsideWarn() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    for (let k = 0; k < 2; k++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(880, now + k * 0.22);
+      osc.frequency.linearRampToValueAtTime(660, now + k * 0.22 + 0.18);
+      g.gain.setValueAtTime(0.07, now + k * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.001, now + k * 0.22 + 0.2);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(now + k * 0.22);
+      osc.stop(now + k * 0.22 + 0.22);
+    }
+  }
+
+  // Compressed-air launch hiss plus sonar pings for homing torpedo salvos.
+  torpedoLaunch() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = "bandpass";
+      flt.frequency.setValueAtTime(1800, now);
+      flt.frequency.exponentialRampToValueAtTime(400, now + 0.5);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      src.connect(flt).connect(g).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.6);
+    }
+    [0, 0.45].forEach((off) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1320, now + off);
+      g.gain.setValueAtTime(0.06, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.4);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + 0.42);
+    });
+  }
 }
